@@ -1,5 +1,5 @@
 const STORAGE_KEY = "moneyNest.v2.113";
-const APP_VERSION = "2-339";
+const APP_VERSION = "2-340";
 const CURRENT_SCHEMA_VERSION = 230;
 const UI_PREFS_KEY = `${STORAGE_KEY}.uiPrefs`;
 
@@ -3684,7 +3684,7 @@ function safeToSpend(account){
       if(bal < min){ min = bal; minDate = toISO(cursor); }
       cursor.setDate(cursor.getDate()+1);
     }
-    return { amount: Number(min), label:`lowest day: ${minDate} (${money(min)})` };
+    return { amount: Number(min), date:minDate, label:`lowest day: ${minDate} (${money(min)})` };
   }
 
   // Personal paycheck accounts: safe-to-spend is the LOWEST balance BEFORE the next paycheck.
@@ -3701,7 +3701,7 @@ function safeToSpend(account){
     // If payday is today, use today's pre-payday projected balance as the practical floor.
     if(end < cursor){
       const bal = accountBalance(account.id, true, now);
-      return { amount: Number(bal), label:`before next paycheck: ${next}` };
+      return { amount: Number(bal), date:now, label:`before next paycheck: ${next}` };
     }
 
     while(cursor <= end){
@@ -3710,7 +3710,7 @@ function safeToSpend(account){
       if(bal < min){ min = bal; minDate = iso; }
       cursor.setDate(cursor.getDate()+1);
     }
-    return { amount: Number(min), label:`lowest before paycheck: ${minDate} (${money(min)})` };
+    return { amount: Number(min), date:minDate, label:`lowest before paycheck: ${minDate} (${money(min)})` };
   }
 
   const projected = accountBalance(account.id, true, toISO(addMonths(new Date(),1)));
@@ -4848,6 +4848,33 @@ function calendarViewLabel(){
 function calendarBalanceForFilter(projected, date){
   return calendarAccountIdsForFilter().reduce((sum,id)=>sum+accountBalance(id,projected,date),0);
 }
+// v2-340: The calendar's monthly minimum can be in the past. Keep it, but
+// separately mark the lowest UPCOMING day, using the same date as Safe to Spend
+// for Joint and personal paycheck accounts. Group/savings views have no Safe to
+// Spend metric, so they use the lowest projected pooled balance over one month.
+// Nothing about the underlying balances, transactions, or Safe values changes.
+function calendarUpcomingBalanceLow(){
+  const accounts=calendarAccountIdsForFilter();
+  if(!accounts.length) return null;
+  const selected=accountById(calendarFilter);
+  if(selected && !isSavingsAccount(selected) && (selected.id === "joint-checking" || selected.paycheckAccount)){
+    const safe=safeToSpend(selected);
+    if(safe.date && Number.isFinite(safe.amount)){
+      return {date:safe.date, amount:safe.amount, isSafeToSpend:true};
+    }
+  }
+  // Other single accounts and multi-account views have no minimum-based Safe
+  // to Spend rule. Show a separate upcoming low without changing that metric.
+  const now=todayISO();
+  const end=toISO(addMonths(parseDate(now),1));
+  let min=Infinity, minDate="";
+  for(let day=parseDate(now);toISO(day)<=end;day=addDays(day,1)){
+    const date=toISO(day);
+    const balance=calendarBalanceForFilter(true,date);
+    if(balance < min - 0.005){min=balance;minDate=date;}
+  }
+  return minDate ? {date:minDate,amount:min,isSafeToSpend:false} : null;
+}
 function calendarDisplayEntries(rawTxs){
   const checkingAccountIds=calendarAccountIdsForFilter("all");
   const combinedAccountIds=calendarFilter === "combined" ? calendarAccountIdsForFilter("combined") : [];
@@ -5044,6 +5071,7 @@ function renderCalendar(){
   const monthBalances = currentMonthDays.map(day => Number(day.projectedTotal || 0));
   const lowestMonthBalance = monthBalances.length ? Math.min(...monthBalances) : null;
   const highestMonthBalance = monthBalances.length ? Math.max(...monthBalances) : null;
+  const upcomingLow = calendarUpcomingBalanceLow();
 
   let html = heads;
   calendarDays.forEach(day => {
@@ -5053,17 +5081,22 @@ function renderCalendar(){
     const hiddenCount = mobileCalendar ? 0 : Math.max(0, day.dayTx.length - visibleTx.length);
     const isCurrentMonth = day.date.getMonth() === monthStart.getMonth();
     const isLowestBalance = isCurrentMonth && lowestMonthBalance !== null && Number(day.projectedTotal || 0) === lowestMonthBalance;
-    const isHighestBalance = isCurrentMonth && highestMonthBalance !== null && Number(day.projectedTotal || 0) === highestMonthBalance && highestMonthBalance !== lowestMonthBalance;
+    const isUpcomingLow = isCurrentMonth && !!upcomingLow && day.iso === upcomingLow.date;
+    // The upcoming low must remain red even if it's also the calendar month's maximum.
+    const isHighestBalance = isCurrentMonth && !isUpcomingLow && highestMonthBalance !== null && Number(day.projectedTotal || 0) === highestMonthBalance && highestMonthBalance !== lowestMonthBalance;
     const isToday = day.iso === todayISO();
     const dayClasses = ["day"];
     if(!isCurrentMonth) dayClasses.push("other");
     if(isLowestBalance) dayClasses.push("lowest-balance-day");
+    if(isUpcomingLow) dayClasses.push("upcoming-lowest-day");
     if(isHighestBalance) dayClasses.push("highest-balance-day");
     if(isToday) dayClasses.push("today-day");
 
     const showClearedBalance = isToday;
-    html += `<div class="${dayClasses.join(" ")}" data-day="${day.iso}" tabindex="0">
-      <div class="day-top"><span class="day-num">${day.date.getDate()}</span><span class="day-balance-stack"><span class="day-balance">${money(day.projectedTotal)}</span>${showClearedBalance ? `<span class="day-cleared-balance" title="Cleared-only balance" aria-label="Cleared-only balance ${money(day.clearedTotal)}">✓ ${money(day.clearedTotal)}</span>` : ""}</span></div>
+    const lowLabel = upcomingLow?.isSafeToSpend ? "Safe low" : "Next low";
+    const lowDescription = isUpcomingLow ? `${upcomingLow.isSafeToSpend ? "Safe to spend" : "Upcoming"} lowest balance ${money(upcomingLow.amount)} on ${day.iso}` : "";
+    html += `<div class="${dayClasses.join(" ")}" data-day="${day.iso}" ${isUpcomingLow ? `title="${escapeAttr(lowDescription)}"` : ""} tabindex="0">
+      <div class="day-top"><span class="day-num-wrap"><span class="day-num">${day.date.getDate()}</span>${isUpcomingLow ? `<span class="day-next-low-label" title="${escapeAttr(lowDescription)}">${lowLabel}</span>` : ""}</span><span class="day-balance-stack"><span class="day-balance">${money(day.projectedTotal)}</span>${showClearedBalance ? `<span class="day-cleared-balance" title="Cleared-only balance" aria-label="Cleared-only balance ${money(day.clearedTotal)}">✓ ${money(day.clearedTotal)}</span>` : ""}</span></div>
       ${visibleTx.map(tx=>renderChip(tx)).join("")}
       ${hiddenCount ? `<button type="button" class="more-chip more-badge" onclick="event.stopPropagation(); openDayModal('${day.iso}')">+${hiddenCount} more</button>
         <div class="day-hover-list">
@@ -15077,6 +15110,34 @@ function runMoneyNestRegressionTests(options={}){
       regressionAssert(scenario.movingCostRules["plan-rent"].anchor==="month-after-move" && scenario.planningDefault.movingCosts["plan-rent"].amount===1890,"Saved timing or default was lost");
       regressionAssert(scenario.endOnMoveSeriesIds.includes("real-storage"),"Plan-only bill ending did not survive load");
       return "Saved moving cost timing/default, ended series and both real/plan amounts survived JSON normalization";
+    }));
+
+    results.push(regressionResult("Calendar upcoming red-low date matches Safe to Spend and pooled floors",()=>{
+      const now=todayISO();
+      const next=(n)=>toISO(addDays(parseDate(now),n));
+      setSynthetic(regressionDataset({
+        accounts:[
+          {id:"joint-checking",name:"Joint Checking",owner:"Joint",type:"cash",startingBalance:1000},
+          {id:"savings",name:"Savings",owner:"Joint",type:"savings",startingBalance:800}
+        ],
+        transactions:[
+          {id:"a",date:next(2),title:"Bill A",type:"expense",amount:120,status:"planned",accountId:"joint-checking",categoryId:"utilities"},
+          {id:"b",date:next(4),title:"Bill B",type:"expense",amount:280,status:"planned",accountId:"joint-checking",categoryId:"utilities"},
+          {id:"c",date:next(6),title:"Paycheck",type:"paycheck",amount:600,status:"planned",accountId:"joint-checking",categoryId:"income"},
+          {id:"d",date:next(7),title:"Move cash",type:"transfer",amount:200,status:"planned",accountId:"joint-checking",transferToAccountId:"savings",categoryId:"banking"}
+        ]
+      }));
+      calendarFilter="joint-checking";
+      const safe=safeToSpend(accountById("joint-checking"));
+      const nextLow=calendarUpcomingBalanceLow();
+      regressionAssert(nextLow.date===next(4),`Wrong next low day: ${nextLow.date}`);
+      regressionAssert(nextLow.date===safe.date && nextLow.isSafeToSpend,"Calendar next-low day differs from Joint Safe to Spend date");
+      regressionApprox(nextLow.amount,600,.001,"Safe-to-spend/next low amount differs");
+      calendarFilter="combined";
+      const pooled=calendarUpcomingBalanceLow();
+      regressionAssert(pooled.date===next(4) && !pooled.isSafeToSpend,"Combined view upcoming minimum wrong");
+      regressionApprox(pooled.amount,1400,.001,"Pooled next low amount incorrectly counts internal transfer");
+      return "Joint Safe to Spend low and combined cash low both point to the correct upcoming date";
     }));
 
     results.push(regressionResult("JSON normalization preserves planning scenarios",()=>{

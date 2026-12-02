@@ -1,3 +1,9 @@
+## v2-340 — Calendar next-low / Safe to Spend highlight
+
+- The existing red **lowest balance in the displayed month** stays unchanged, even when that day has already passed. The calendar additionally draws a red box around the **lowest upcoming projected balance** from today forward, when that date falls in the displayed month. A compact **Safe low** marker distinguishes it from the monthly red low when viewing Joint Checking or a paycheck account; other individual/group views use **Next low**. If the monthly and upcoming minimum happen to be on the same day, only one day is boxed and the label remains visible.
+- For Joint Checking and paycheck accounts, the upcoming highlight uses exactly the date/amount chosen by the existing **Safe to Spend** calculation: Joint looks through the next calendar month; paycheck accounts look through the day before the next paycheck. For All Checking, Combined Cash, and Savings views, the upcoming minimum uses a one-month lookahead without redefining Safe to Spend. A past month or a month outside the upcoming window doesn't get a spurious future highlight.
+- Highlights are a **read-only Calendar display change** on desktop and iPhone. No transaction, account, forecast balance, safe dollar amount, local backup, JSON/CSV, Supabase, or schema change (still 230). Added a regression test for Joint Safe-to-Spend low and Combined Cash with internal transfers (41 checks); desktop/iPhone browser UI confirms past monthly and upcoming lows can coexist.
+
 ## v2-339 — Monthly recurring withdrawals relative to a due date
 
 - Added **Monthly · X days before due date** in Add/Edit Transaction → Repeat. Set the **First due date** (for example December 1) and choose **1–31 calendar days before** (for example 5). A live preview shows the **first actual withdrawal date**, which may fall in the prior month. Future months anchor to the same due day (or the last day of shorter months), then apply the optional existing weekend rule to the withdrawal date. Existing monthly/weekly/etc. rules are unchanged.
@@ -773,7 +779,7 @@ Maintenance follow-up: Recent Changes is now capped by bytes instead of only ite
 
 Money Nest is a personal budgeting, debt, and cashflow planning app built for paycheck-to-paycheck money management.
 
-Current version: `money-nest-v2-339`
+Current version: `money-nest-v2-340`
 
 ## Important Notes
 

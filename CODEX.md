@@ -1,3 +1,8 @@
+## v2-340 — Calendar monthly minimum + upcoming Safe to Spend low
+
+- Keep `.lowest-balance-day` as the **entire displayed month's minimum**; do not replace it with today's-forward minimum. Add `.upcoming-lowest-day` with a red highlight and short "Safe low" marker for the selected Joint/Paycheck cash account, matching `safeToSpend(account).date` and `.amount`. For All Checking / Combined Cash / Savings, compute a future one-month minimum separately and label "Next low"; don't change the Safe to Spend formula. Mark only the matching *current displayed month* cell, and let a date that is both monthly/upcoming low keep one visible red box.
+- Return the date from existing Joint/Paycheck `safeToSpend` calculations without altering amounts/labels/horizons. Upcoming low must not get the old green highest-balance style in a tie. Keep the monthly-low, today's highlight, and phone calendar layout intact. Zero data change, schema 230, no new Supabase keys. Regression suite 41 checks with date-alignment/pooled transfer assertions; test past-month-low and future Safe date highlights on desktop/iPhone.
+
 ## v2-339 — Relative monthly autopay schedules
 
 - Preserve the difference between the **original due date** (`tx.date`, `originalDate` for occurrences) and the **effective cash posting date** (`occurrence.date`) for `recurrence.type: "monthly-due-offset"`. `daysBeforeDue` is a positive integer 1..31. The UI displays "First due date" when this repeat type is selected and previews the actual withdrawal. Each monthly due date is generated like normal monthly cadence (short-month clamp), then shifted backward by `daysBeforeDue` and optionally adjusted by weekend handling. Never change how older `monthly` rules expand.
@@ -335,7 +340,7 @@ Money Nest is a custom static GitHub Pages app for personal budgeting, debts, bi
 
 ## Current expected version
 
-Latest known version: `money-nest-v2-318`
+Latest known version: `money-nest-v2-340`
 
 ### v2-315 Settings + shared controls/forms CSS consolidation guardrails
 
@@ -792,7 +797,7 @@ Example README note:
 ### v2-200
 - Banking is excluded from budgeting. Savings transfers net contributions by direction.
 
-- Current version: money-nest-v2-339. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
+- Current version: money-nest-v2-340. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
 
 
 ### v2-205
