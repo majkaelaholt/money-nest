@@ -1,3 +1,12 @@
+## v2-342 — Card spending drill-down and Search account labels
+
+- In **Search Money Nest**, transactions with `debtAccountId` (card purchases) now show the actual debt/card name instead of **Unknown account** when the checking `accountId` is blank. Search text also matches the card name/owner. Genuine missing account references remain labeled as unknown; no data rows are rewritten.
+- Under **Budgets → 💳 Card spending**, a separate read-only modal reports cleared credit-card **purchases** by date range, card owner, category, individual card and optional spending bucket. Default dates match the selected Budget month; buttons select **Budget month** or **All dates**. Dynamic category options include new user-defined categories such as Moving; the card-owner filter is based on the card account owner, not whoever later pays that bill. Show total purchase dollars and count, by-category/card summaries, dated transaction rows and progressive 60-row **Show more**.
+- Count only `type=expense` and `status=cleared` rows whose `debtAccountId` resolves to a Credit Card, excluding Banking, Reconcile, loan/card payments, savings, and planned rows. This report is **not** the existing cash-account Budget Performance/Spending metric; it cannot double-count card repayments in those budgets and does not change balances or financial data. BNPL/loans are deliberately out of scope for a credit-card report.
+- Reuse established Budget detail/modal visual styling with compact two-column iPhone filters and scrollable results. Opening a reported transaction uses the existing edit dialog; no new persistence or Supabase tables.
+- Regression suite adds 1 synthetic check for card labeling/search, owner/category/date scope, and exclusions: **43 checks**, all passed on desktop and iPhone using the November 11 backup preloaded before app startup. Tested report filters, transaction editing, no browser JS errors, no horizontal scrolling. Schema remains 230.
+- Deploy-required files: `app.js`, `index.html`, `styles.css`. Optional documentation: `README.md`, `CODEX.md`. Icons and other assets unchanged.
+
 ## v2-341 — Search date range, recent-first results, and complete match paging
 
 - Global Search now has optional **From date** and **Through date** fields, inclusive. A date-range-only search works without entering a merchant or category, and Clear dates removes just the date filters. An invalid reversed range displays guidance instead of results.
@@ -786,7 +795,7 @@ Maintenance follow-up: Recent Changes is now capped by bytes instead of only ite
 
 Money Nest is a personal budgeting, debt, and cashflow planning app built for paycheck-to-paycheck money management.
 
-Current version: `money-nest-v2-341`
+Current version: `money-nest-v2-342`
 
 ## Important Notes
 
