@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Money Nest</title>
-  <link rel="stylesheet" href="styles.css?v=2-340"/>
+  <link rel="stylesheet" href="styles.css?v=2-341"/>
 
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -940,11 +940,17 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=2-340"></script>
+  <script src="app.js?v=2-341"></script>
   <dialog id="globalSearchModal" class="global-search-modal">
     <div class="global-search-shell">
       <div class="modal-head"><div><h3>🔎 Search Money Nest</h3><p class="hint">Transactions, merchants, categories, accounts, amounts, and dates.</p></div><button class="icon-btn" onclick="document.getElementById('globalSearchModal').close()">×</button></div>
-      <input id="globalSearchInput" class="global-search-input" placeholder="Try Walmart, Groceries, $45, or 2026-07…" oninput="renderGlobalSearch(this.value)">
+      <input id="globalSearchInput" class="global-search-input" placeholder="Try Walmart, Groceries, $45, or 2026-07…" aria-label="Search transactions" oninput="updateGlobalSearch()">
+      <div class="global-search-filters">
+        <label>From date<input type="date" id="globalSearchFrom" aria-label="Search from date" onchange="updateGlobalSearch()"></label>
+        <label>Through date<input type="date" id="globalSearchThrough" aria-label="Search through date" onchange="updateGlobalSearch()"></label>
+        <button type="button" class="ghost small global-search-clear" onclick="clearGlobalSearchDates()">Clear dates</button>
+      </div>
+      <div id="globalSearchSummary" class="global-search-summary" role="status" aria-live="polite"></div>
       <div id="globalSearchResults" class="global-search-results"></div>
     </div>
   </dialog>

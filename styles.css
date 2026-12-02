@@ -7415,3 +7415,23 @@ body.money-nest-planning-mode #calendarGrid .tx-chip::after{
 @media(max-width:700px){
   #calendarGrid .day-next-low-label{font-size:10px;padding:3px 6px}
 }
+
+/* v2-341: Search date filters, match count and incremental results */
+.global-search-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end}
+.global-search-filters label{display:grid;gap:5px;min-width:0;font-size:.82rem;font-weight:700;color:var(--muted)}
+.global-search-filters input{width:100%;min-width:0;max-width:100%;font-size:16px;box-sizing:border-box}
+.global-search-filters .global-search-clear{white-space:nowrap;min-height:42px}
+.global-search-summary{font-size:.79rem;font-weight:700;color:var(--muted);min-height:1em}
+.global-search-summary:empty{display:none}
+.global-search-more{width:100%;text-align:center;min-height:43px;margin:2px 0 0;font-weight:700}
+.global-search-results{overscroll-behavior:contain;min-height:0}
+@media(max-width:700px){
+  .global-search-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .global-search-filters .global-search-clear{grid-column:1/-1;justify-self:end;min-height:32px}
+  .global-search-shell{gap:8px}
+  .global-search-results{max-height:calc(100dvh - 265px)}
+}
+@media(max-width:360px){
+  .global-search-filters{grid-template-columns:minmax(0,1fr)}
+  .global-search-filters .global-search-clear{grid-column:1}
+}

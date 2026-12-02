@@ -1,3 +1,10 @@
+## v2-341 — Search date range, recent-first results, and complete match paging
+
+- Global Search now has optional **From date** and **Through date** fields, inclusive. A date-range-only search works without entering a merchant or category, and Clear dates removes just the date filters. An invalid reversed range displays guidance instead of results.
+- Search no longer takes the first 80 entries from chronological transaction expansion. It filters **all** matching saved/expanded occurrences, puts newest past/current activity first, keeps future planned occurrences after the past (nearest upcoming first), and reports the total match count. Initially show up to 80 results; **Show more** adds another 80 without discarding earlier matches or the active search filters. Explicit through dates beyond the default two-year forecast extend the recurrence search horizon.
+- Closing a transaction opened from Search preserves the term, date range, and loaded-result count. Desktop/iPhone layouts fit without horizontal scrolling. No changes to accounts, transactions, budgets, Planning, schema **230**, or Supabase syncing.
+- Validation: **42/42** synthetic browser regression checks passed, plus desktop and iPhone UI checks seeded with the user's November 11 backup (302 matches for “gas”, verified November filtering, Show more, search return, date-only search).
+
 ## v2-340 — Calendar next-low / Safe to Spend highlight
 
 - The existing red **lowest balance in the displayed month** stays unchanged, even when that day has already passed. The calendar additionally draws a red box around the **lowest upcoming projected balance** from today forward, when that date falls in the displayed month. A compact **Safe low** marker distinguishes it from the monthly red low when viewing Joint Checking or a paycheck account; other individual/group views use **Next low**. If the monthly and upcoming minimum happen to be on the same day, only one day is boxed and the label remains visible.
@@ -779,7 +786,7 @@ Maintenance follow-up: Recent Changes is now capped by bytes instead of only ite
 
 Money Nest is a personal budgeting, debt, and cashflow planning app built for paycheck-to-paycheck money management.
 
-Current version: `money-nest-v2-340`
+Current version: `money-nest-v2-341`
 
 ## Important Notes
 

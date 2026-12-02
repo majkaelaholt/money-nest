@@ -1,5 +1,5 @@
 const STORAGE_KEY = "moneyNest.v2.113";
-const APP_VERSION = "2-340";
+const APP_VERSION = "2-341";
 const CURRENT_SCHEMA_VERSION = 230;
 const UI_PREFS_KEY = `${STORAGE_KEY}.uiPrefs`;
 
@@ -13690,13 +13690,94 @@ if(document.readyState === "loading"){
 
 // v2-211: combinable Budget Review quick filters replace separate account/recurring controls.
 // v2-205: search modal polish, selected budget presets, and recurring bill deduping.
-function openGlobalSearch(){ const m=document.getElementById('globalSearchModal'); if(!m)return; if(!m.open)m.showModal(); const i=document.getElementById('globalSearchInput'); i.value=''; renderGlobalSearch(''); setTimeout(()=>i.focus(),30); }
+// v2-341: Search every matching occurrence before pagination. The previous
+// .slice(0,80) happened on the oldest-first recurrence expansion, hiding newer
+// saved transactions. Keep recent activity at the top; put *future* forecasts
+// after actual/past dates (nearest upcoming first) so 2028 rules cannot bury
+// last week's gas payment. The inclusive date fields also work without a term.
+const GLOBAL_SEARCH_BATCH_SIZE=80;
+let globalSearchVisibleCount=GLOBAL_SEARCH_BATCH_SIZE;
+function globalSearchMatchingRows(rows, query, fromDate, throughDate, asOf=todayISO()){
+  const q=String(query||"").trim().toLowerCase();
+  return (rows||[]).filter(tx=>{
+    if(fromDate && String(tx.date||"")<fromDate) return false;
+    if(throughDate && String(tx.date||"")>throughDate) return false;
+    if(!q) return true;
+    const a=accountById(tx.accountId), c=categoryById(tx.categoryId);
+    const bucket=spendingBucketLabel(effectiveTransactionSpendingBucketId(tx),"");
+    return [tx.title,tx.notes,tx.date,tx.amount,a?.name,c?.name,bucket,tx.status,tx.type]
+      .some(v=>String(v??"").toLowerCase().includes(q));
+  }).sort((a,b)=>{
+    const aFuture=String(a.date||"")>asOf, bFuture=String(b.date||"")>asOf;
+    if(aFuture!==bFuture) return aFuture?1:-1;
+    return aFuture ? String(a.date).localeCompare(String(b.date))
+                   : String(b.date).localeCompare(String(a.date));
+  });
+}
+function openGlobalSearch(){
+  const m=document.getElementById('globalSearchModal'); if(!m)return;
+  if(!m.open)m.showModal();
+  const i=document.getElementById('globalSearchInput');
+  if(i)i.value='';
+  for(const id of ['globalSearchFrom','globalSearchThrough']){
+    const field=document.getElementById(id); if(field)field.value='';
+  }
+  globalSearchVisibleCount=GLOBAL_SEARCH_BATCH_SIZE;
+  renderGlobalSearch('');
+  setTimeout(()=>i?.focus(),30);
+}
 window.openGlobalSearch=openGlobalSearch;
+function updateGlobalSearch(){
+  globalSearchVisibleCount=GLOBAL_SEARCH_BATCH_SIZE;
+  renderGlobalSearch(document.getElementById('globalSearchInput')?.value||'');
+  const list=document.getElementById('globalSearchResults'); if(list)list.scrollTop=0;
+}
+window.updateGlobalSearch=updateGlobalSearch;
+function clearGlobalSearchDates(){
+  for(const id of ['globalSearchFrom','globalSearchThrough']){
+    const field=document.getElementById(id); if(field)field.value='';
+  }
+  updateGlobalSearch();
+}
+window.clearGlobalSearchDates=clearGlobalSearchDates;
+function showMoreGlobalSearch(){
+  const list=document.getElementById('globalSearchResults');
+  const scroll=list?.scrollTop||0;
+  globalSearchVisibleCount+=GLOBAL_SEARCH_BATCH_SIZE;
+  renderGlobalSearch(document.getElementById('globalSearchInput')?.value||'');
+  if(list)list.scrollTop=scroll;
+}
+window.showMoreGlobalSearch=showMoreGlobalSearch;
 function renderGlobalSearch(query=''){
- const el=document.getElementById('globalSearchResults'); if(!el)return; const q=String(query).trim().toLowerCase();
- if(!q){el.innerHTML='<div class="empty-state">Start typing to search all saved transactions.</div>';return;}
- const rows=expandedTransactions(toISO(addMonths(new Date(),24))).filter(tx=>{const a=accountById(tx.accountId),c=categoryById(tx.categoryId);const bucket=spendingBucketLabel(effectiveTransactionSpendingBucketId(tx),"");return [tx.title,tx.notes,tx.date,tx.amount,a?.name,c?.name,bucket,tx.status,tx.type].some(v=>String(v??'').toLowerCase().includes(q));}).slice(0,80);
- el.innerHTML=rows.length?rows.map(tx=>{const a=accountById(tx.accountId),c=categoryById(tx.categoryId);return `<button class="global-search-row" onclick="openTransaction('${tx.originalId||tx.id}',{generated:${!!tx.generated},occurrenceOriginalDate:'${tx.originalDate||tx.date}',occurrenceDate:'${tx.date}'})"><span><b>${spendingBucketMarkerForTransaction(tx,"search-bucket-marker")}${escapeAttr(tx.title||'Untitled')}</b><small>${tx.date} • ${a?.name||'Unknown account'} • ${c?.name||'Unassigned'} • ${tx.status}</small></span><strong>${money(tx.amount)}</strong></button>`}).join(''):'<div class="empty-state">No matches.</div>';
+  const el=document.getElementById('globalSearchResults'); if(!el)return;
+  const summary=document.getElementById('globalSearchSummary');
+  const q=String(query||'').trim();
+  const from=document.getElementById('globalSearchFrom')?.value||'';
+  const through=document.getElementById('globalSearchThrough')?.value||'';
+  if(!q && !from && !through){
+    if(summary) summary.textContent='';
+    el.innerHTML='<div class="empty-state">Enter a search term or select a date range to find transactions.</div>';
+    return;
+  }
+  if(from && through && from>through){
+    if(summary) summary.textContent='Choose a start date on or before the end date.';
+    el.innerHTML='<div class="empty-state">The date range is reversed. Adjust the dates to search.</div>';
+    return;
+  }
+  // Keep the original two-year look-ahead, but allow users to search further
+  // into the future by explicitly setting an end date.
+  const defaultHorizon=toISO(addMonths(new Date(),24));
+  const horizon=through>defaultHorizon?through:defaultHorizon;
+  const rows=globalSearchMatchingRows(expandedTransactions(horizon),q,from,through);
+  const shown=Math.min(rows.length,globalSearchVisibleCount);
+  if(summary) summary.textContent=rows.length
+    ? `Showing ${shown.toLocaleString()} of ${rows.length.toLocaleString()} matches · Recent first, upcoming after`
+    : '0 matches';
+  if(!rows.length){el.innerHTML='<div class="empty-state">No matches for those search filters.</div>';return;}
+  el.innerHTML=rows.slice(0,shown).map(tx=>{
+    const a=accountById(tx.accountId), c=categoryById(tx.categoryId);
+    return `<button class="global-search-row" onclick="openTransaction('${tx.originalId||tx.id}',{generated:${!!tx.generated},occurrenceOriginalDate:'${tx.originalDate||tx.date}',occurrenceDate:'${tx.date}'})"><span><b>${spendingBucketMarkerForTransaction(tx,"search-bucket-marker")}${escapeAttr(tx.title||'Untitled')}</b><small>${tx.date} • ${a?.name||'Unknown account'} • ${c?.name||'Unassigned'} • ${tx.status}</small></span><strong>${money(tx.amount)}</strong></button>`;
+  }).join('')+(shown<rows.length?`<button type="button" class="ghost global-search-more" onclick="showMoreGlobalSearch()">Show ${Math.min(GLOBAL_SEARCH_BATCH_SIZE,rows.length-shown).toLocaleString()} more (${(rows.length-shown).toLocaleString()} remaining)</button>`:'');
 }
 window.renderGlobalSearch=renderGlobalSearch;
 function healthScan(){
@@ -15138,6 +15219,36 @@ function runMoneyNestRegressionTests(options={}){
       regressionAssert(pooled.date===next(4) && !pooled.isSafeToSpend,"Combined view upcoming minimum wrong");
       regressionApprox(pooled.amount,1400,.001,"Pooled next low amount incorrectly counts internal transfer");
       return "Joint Safe to Spend low and combined cash low both point to the correct upcoming date";
+    }));
+
+    results.push(regressionResult("Search finds recent matches before old ones, filters inclusive dates, and retains every result",()=>{
+      const today=todayISO();
+      const old=toISO(addDays(parseDate(today),-90));
+      const recent=toISO(addDays(parseDate(today),-2));
+      const upcoming=toISO(addDays(parseDate(today),7));
+      const older=Array.from({length:105},(_,i)=>({
+        id:`gas-old-${i}`,date:old,title:"Gas",notes:"sample",amount:i+1,
+        type:"expense",status:"cleared",accountId:"joint",categoryId:"utilities",recurrence:{type:"none"}
+      }));
+      const ds=regressionDataset({
+        accounts:[{id:"joint",name:"Joint Checking",owner:"Joint",type:"cash",startingBalance:0}],
+        transactions:[...older,
+          {id:"gas-recent",date:recent,title:"Gas",amount:55,type:"expense",status:"cleared",accountId:"joint",categoryId:"utilities"},
+          {id:"gas-today",date:today,title:"Gas",amount:56,type:"expense",status:"cleared",accountId:"joint",categoryId:"utilities"},
+          {id:"gas-future",date:upcoming,title:"Gas",amount:57,type:"expense",status:"planned",accountId:"joint",categoryId:"utilities"}
+        ]
+      });
+      setSynthetic(ds,false);
+      const all=globalSearchMatchingRows(expandedTransactions(toISO(addMonths(new Date(),24))),"gas","","",today);
+      regressionAssert(all.length===108,`Missing transactions after first 80: found ${all.length}`);
+      regressionAssert(all[0].id==="gas-today" && all[1].id==="gas-recent","Most recent cleared entries were not first");
+      regressionAssert(all.at(-1).id==="gas-future","Upcoming forecasts were not listed after past activity");
+      const dateOnly=globalSearchMatchingRows(all,"",recent,today,today);
+      regressionAssert(dateOnly.length===2 && dateOnly[0].id==="gas-today" && dateOnly[1].id==="gas-recent","Inclusive date-only filtering failed");
+      regressionAssert(globalSearchMatchingRows(all,"gas",old,old,today).length===105,"Historical inclusive date range skipped entries");
+      regressionAssert(globalSearchMatchingRows(all,"gas",today,today,today).length===1,"Exact-day filter failed");
+      regressionAssert(globalSearchMatchingRows(all,"not-found","","",today).length===0,"Text search failed to exclude unrelated matches");
+      return "108 matches retained; newest cleared first, future after; inclusive dates work without text";
     }));
 
     results.push(regressionResult("JSON normalization preserves planning scenarios",()=>{

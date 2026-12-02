@@ -1,3 +1,9 @@
+## v2-341 — Global Search sorting, dates, and progressive results
+
+- `renderGlobalSearch` previously called `expandedTransactions(...).filter(...).slice(0,80)` on the oldest-first expanded dataset; that hid every matching transaction after the 80th, even if more recent. Keep all matches before sorting/pagination. `globalSearchMatchingRows` prioritizes dates <= today descending, followed by upcoming dates ascending, so a far-future generated recurring occurrence cannot bury recent activity. Preserve user ability to search future scheduled occurrences; when Through date extends past normal +24-month horizon, expand to that explicit date.
+- Add inclusive From/Through date filters in Search (either works independently), optional text term, date-only results, reversed-range feedback, Clear dates, total match count, and batches of 80 via Show more. New input/filters reset page count; reopening Search clears inputs. A transaction editor closing over Search still re-renders the **same filters and loaded count**, without dismissing the search sheet.
+- Do not change financial data, account routing, bill/Planning behavior, storage schema 230, Supabase sync, or other modal interactions. Regression suite now **42** checks, including 108 synthetic matching rows where recent results would previously have been hidden by first-80 cutoff, and inclusive date/no-term filtering. Desktop + iPhone browser tests with seeded Nov 11 backup verify 302 gas matches, date range, paging, return from transaction editor, no errors/overflow.
+
 ## v2-340 — Calendar monthly minimum + upcoming Safe to Spend low
 
 - Keep `.lowest-balance-day` as the **entire displayed month's minimum**; do not replace it with today's-forward minimum. Add `.upcoming-lowest-day` with a red highlight and short "Safe low" marker for the selected Joint/Paycheck cash account, matching `safeToSpend(account).date` and `.amount`. For All Checking / Combined Cash / Savings, compute a future one-month minimum separately and label "Next low"; don't change the Safe to Spend formula. Mark only the matching *current displayed month* cell, and let a date that is both monthly/upcoming low keep one visible red box.
@@ -340,7 +346,7 @@ Money Nest is a custom static GitHub Pages app for personal budgeting, debts, bi
 
 ## Current expected version
 
-Latest known version: `money-nest-v2-340`
+Latest known version: `money-nest-v2-341`
 
 ### v2-315 Settings + shared controls/forms CSS consolidation guardrails
 
@@ -797,7 +803,7 @@ Example README note:
 ### v2-200
 - Banking is excluded from budgeting. Savings transfers net contributions by direction.
 
-- Current version: money-nest-v2-340. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
+- Current version: money-nest-v2-341. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
 
 
 ### v2-205
