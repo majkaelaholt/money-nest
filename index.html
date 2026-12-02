@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Money Nest</title>
-  <link rel="stylesheet" href="styles.css?v=2-342"/>
+  <link rel="stylesheet" href="styles.css?v=2-341"/>
 
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -187,7 +187,7 @@
               <h3>Budget review</h3>
               <p class="hint">See how the month went, what went over budget, and where the money actually went.</p>
             </div>
-            <div class="budget-head-actions"><button class="ghost small" type="button" onclick="openCardSpending()">💳 Card spending</button><button class="ghost small" id="editBudgetsBtn" type="button">Edit budgets</button></div>
+            <button class="ghost small" id="editBudgetsBtn" type="button">Edit budgets</button>
           </div>
           <div id="budgetPresetBar" class="budget-preset-bar"></div><div id="budgetReview" class="budget-review"></div>
         </div>
@@ -876,26 +876,6 @@
     </div>
   </dialog>
 
-  <dialog id="cardSpendingModal" class="budget-detail-modal card-spending-modal">
-    <div class="modal-card budget-detail-card">
-      <div class="panel-head">
-        <div><h3>💳 Credit-card spending</h3><p class="hint">See what was purchased on cards, by owner, category, and date. No card payments counted.</p></div>
-        <button type="button" class="icon-btn" onclick="document.getElementById('cardSpendingModal').close()">×</button>
-      </div>
-      <div class="card-spending-filters">
-        <label>From date<input id="cardSpendingFrom" type="date" onchange="changeCardSpendingFilters()"></label>
-        <label>Through date<input id="cardSpendingThrough" type="date" onchange="changeCardSpendingFilters()"></label>
-        <label>Card owner<select id="cardSpendingOwner" onchange="changeCardSpendingFilters()"><option value="">All card owners</option></select></label>
-        <label>Category<select id="cardSpendingCategory" onchange="changeCardSpendingFilters()"><option value="">All categories</option></select></label>
-        <label>Credit card<select id="cardSpendingCard" onchange="changeCardSpendingFilters()"><option value="">All credit cards</option></select></label>
-        <label>Spending bucket<select id="cardSpendingBucket" onchange="changeCardSpendingFilters()"><option value="">All spending buckets</option></select></label>
-      </div>
-      <div class="card-spending-quickdates"><button type="button" class="ghost small" onclick="cardSpendingDatePreset('month')">Budget month</button><button type="button" class="ghost small" onclick="cardSpendingDatePreset('all')">All dates</button></div>
-      <div id="cardSpendingContent" class="budget-detail-content" aria-live="polite"></div>
-      <div class="modal-actions"><button type="button" class="ghost" onclick="document.getElementById('cardSpendingModal').close()">Close</button></div>
-    </div>
-  </dialog>
-
   <dialog id="budgetDetailModal" class="budget-detail-modal">
     <div class="modal-card budget-detail-card">
       <div class="panel-head">
@@ -960,7 +940,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=2-342"></script>
+  <script src="app.js?v=2-341"></script>
   <dialog id="globalSearchModal" class="global-search-modal">
     <div class="global-search-shell">
       <div class="modal-head"><div><h3>🔎 Search Money Nest</h3><p class="hint">Transactions, merchants, categories, accounts, amounts, and dates.</p></div><button class="icon-btn" onclick="document.getElementById('globalSearchModal').close()">×</button></div>

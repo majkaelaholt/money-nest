@@ -7435,30 +7435,3 @@ body.money-nest-planning-mode #calendarGrid .tx-chip::after{
   .global-search-filters{grid-template-columns:minmax(0,1fr)}
   .global-search-filters .global-search-clear{grid-column:1}
 }
-
-/* v2-342: compact, read-only credit card spending report in Budgets. */
-.budget-head-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
-.card-spending-modal{width:min(1020px,calc(100vw - 24px))}
-.card-spending-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.card-spending-filters label{display:grid;gap:5px;min-width:0;color:var(--muted);font-size:.8rem;font-weight:800}
-.card-spending-filters input,.card-spending-filters select{width:100%;max-width:100%;min-width:0;font-size:16px;box-sizing:border-box}
-.card-spending-quickdates{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.card-spending-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.card-spending-metrics>*{min-width:0}
-.card-spending-metrics b{overflow-wrap:anywhere}
-.card-spending-explainer{margin:0}
-.card-spending-list-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.card-spending-list-head h4{margin:0}
-.card-spending-list-head small{color:var(--muted)}
-.card-spending-tx{width:100%;color:inherit;font:inherit;text-align:left;cursor:pointer}
-.card-spending-tx:hover{background:color-mix(in srgb,var(--accent) 6%,rgba(255,255,255,.4))}
-.card-spending-tx:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.card-spending-tx .budget-detail-tx-top{display:flex}
-.card-spending-tx-info{display:grid;gap:3px;min-width:0}
-.card-spending-tx-info b{overflow-wrap:anywhere}
-.card-spending-tx-info small{font-size:12px;color:var(--muted)}
-.card-spending-more{justify-self:center}
-@media(max-width:800px){.card-spending-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.card-spending-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.card-spending-metrics>:last-child{grid-column:1/-1}}
-@media(max-width:700px){.card-spending-modal{width:100vw}.budget-head-actions{justify-content:flex-start}.card-spending-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.card-spending-modal .budget-detail-card{padding-top:max(20px,env(safe-area-inset-top))}.card-spending-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:390px){.card-spending-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.card-spending-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:350px){.card-spending-filters{grid-template-columns:1fr}}

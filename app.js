@@ -1,5 +1,5 @@
 const STORAGE_KEY = "moneyNest.v2.113";
-const APP_VERSION = "2-342";
+const APP_VERSION = "2-341";
 const CURRENT_SCHEMA_VERSION = 230;
 const UI_PREFS_KEY = `${STORAGE_KEY}.uiPrefs`;
 
@@ -6590,117 +6590,6 @@ function renderBudgetReview(){
 function renderBudgets(){
   renderBudgetReview();
 }
-// v2-342: Separate card-purchase analysis. These are purchases charged to a
-// CREDIT CARD (not card payments, transfers, BNPL, or bookkeeping reconciliations).
-// Keep this independent of cash-account budget performance and debt balances.
-const CARD_SPENDING_BATCH_SIZE = 60;
-let cardSpendingVisibleCount = CARD_SPENDING_BATCH_SIZE;
-function isCreditCardPurchase(tx, asOf=todayISO()){
-  if(!tx || tx.type !== "expense" || tx.status !== "cleared" || String(tx.date || "") > asOf) return false;
-  const card = debtById(tx.debtAccountId);
-  if(!isCreditCardDebt(card)) return false;
-  if(["banking", "credit-card-payment", "loan-payment", "savings", "income", "transfer"].includes(String(tx.categoryId || "").toLowerCase())) return false;
-  return !/^reconcil(?:e|iation)$/i.test(String(tx.title || "").trim());
-}
-function creditCardPurchaseRows({from="", through="", owner="", categoryId="", cardId="", bucketId=""}={}, asOf=todayISO()){
-  const end = through && through < asOf ? through : asOf;
-  return expandedTransactions(end).filter(tx=>{
-    if(!isCreditCardPurchase(tx,asOf)) return false;
-    if(from && tx.date < from) return false;
-    if(through && tx.date > through) return false;
-    const card=debtById(tx.debtAccountId);
-    if(owner && card?.owner !== owner) return false;
-    if(categoryId && tx.categoryId !== categoryId) return false;
-    if(cardId && tx.debtAccountId !== cardId) return false;
-    if(bucketId && effectiveTransactionSpendingBucketId(tx) !== bucketId) return false;
-    return true;
-  }).sort((a,b)=>String(b.date).localeCompare(String(a.date)) || String(a.title || "").localeCompare(String(b.title || "")));
-}
-function cardSpendingFilterValues(){
-  const field=id=>document.getElementById(id)?.value || "";
-  return {from:field("cardSpendingFrom"),through:field("cardSpendingThrough"),owner:field("cardSpendingOwner"),categoryId:field("cardSpendingCategory"),cardId:field("cardSpendingCard"),bucketId:field("cardSpendingBucket")};
-}
-function cardSpendingOptions(){
-  const sel=id=>document.getElementById(id);
-  const owners=[...new Set(data.debts.filter(isCreditCardDebt).map(d=>d.owner).filter(Boolean))].sort();
-  if(sel("cardSpendingOwner")) sel("cardSpendingOwner").innerHTML='<option value="">All card owners</option>'+owners.map(owner=>`<option value="${escapeAttr(owner)}">${escapeAttr(owner)}</option>`).join('');
-  if(sel("cardSpendingCategory")) sel("cardSpendingCategory").innerHTML='<option value="">All categories</option>'+[...data.categories].sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(cat=>`<option value="${escapeAttr(cat.id)}">${escapeAttr(cat.emoji || "🏷️")} ${escapeAttr(cat.name)}</option>`).join('');
-  if(sel("cardSpendingCard")) sel("cardSpendingCard").innerHTML='<option value="">All credit cards</option>'+data.debts.filter(isCreditCardDebt).sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(card=>`<option value="${escapeAttr(card.id)}">${escapeAttr(card.name)} (${escapeAttr(card.owner||"Unknown owner")})</option>`).join('');
-  const buckets=(data.spendingBuckets || data.settings?.spendingBuckets || []);
-  if(sel("cardSpendingBucket")){
-    const assigned=[...new Set(data.transactions.map(tx=>effectiveTransactionSpendingBucketId(tx)).filter(Boolean))];
-    const ids=[...new Set([...(Array.isArray(buckets)?buckets.map(b=>b.id):[]),...assigned])].filter(Boolean);
-    sel("cardSpendingBucket").innerHTML='<option value="">All spending buckets</option>'+ids.map(id=>`<option value="${escapeAttr(id)}">${escapeAttr(spendingBucketLabel(id,id))}</option>`).join('');
-  }
-}
-function openCardSpending(){
-  const modal=document.getElementById("cardSpendingModal");
-  if(!modal) return;
-  cardSpendingOptions();
-  const month=budgetMonthRange(budgetReviewMonth);
-  document.getElementById("cardSpendingFrom").value=month.start;
-  document.getElementById("cardSpendingThrough").value=month.end;
-  cardSpendingVisibleCount=CARD_SPENDING_BATCH_SIZE;
-  renderCardSpending();
-  if(!modal.open) modal.showModal();
-}
-window.openCardSpending=openCardSpending;
-function changeCardSpendingFilters(){
-  cardSpendingVisibleCount=CARD_SPENDING_BATCH_SIZE;
-  renderCardSpending();
-}
-window.changeCardSpendingFilters=changeCardSpendingFilters;
-function cardSpendingDatePreset(preset){
-  const month=budgetMonthRange(budgetReviewMonth);
-  document.getElementById("cardSpendingFrom").value=preset==="month"?month.start:"";
-  document.getElementById("cardSpendingThrough").value=preset==="month"?month.end:"";
-  changeCardSpendingFilters();
-}
-window.cardSpendingDatePreset=cardSpendingDatePreset;
-function showMoreCardSpending(){cardSpendingVisibleCount+=CARD_SPENDING_BATCH_SIZE;renderCardSpending();}
-window.showMoreCardSpending=showMoreCardSpending;
-function renderCardSpending(){
-  const el=document.getElementById("cardSpendingContent");
-  if(!el) return;
-  const filters=cardSpendingFilterValues();
-  if(filters.from && filters.through && filters.from>filters.through){
-    el.innerHTML='<div class="empty-state">The start date must be on or before the end date.</div>';
-    return;
-  }
-  const rows=creditCardPurchaseRows(filters);
-  const total=rows.reduce((sum,tx)=>sum+Number(tx.amount||0),0);
-  const categoryTotals=new Map(), cardTotals=new Map();
-  rows.forEach(tx=>{
-    categoryTotals.set(tx.categoryId||"unassigned",(categoryTotals.get(tx.categoryId||"unassigned")||0)+Number(tx.amount||0));
-    cardTotals.set(tx.debtAccountId,(cardTotals.get(tx.debtAccountId)||0)+Number(tx.amount||0));
-  });
-  const categories=[...categoryTotals.entries()].map(([id,amount])=>({label:`${categoryById(id)?.emoji||"🏷️"} ${categoryById(id)?.name||"Unassigned"}`,amount})).sort((a,b)=>b.amount-a.amount);
-  const cards=[...cardTotals.entries()].map(([id,amount])=>({label:debtById(id)?.name||"Unknown credit card",amount})).sort((a,b)=>b.amount-a.amount);
-  const visible=rows.slice(0,cardSpendingVisibleCount);
-  el.innerHTML=`
-    <div class="card-spending-metrics">
-      <article class="mini-card"><span>Credit-card purchases</span><b>${money(total)}</b><small>Cleared charges only</small></article>
-      <article class="mini-card"><span>Number of purchases</span><b>${rows.length.toLocaleString()}</b><small>Not payments or reconciliation</small></article>
-      <article class="mini-card"><span>Largest category</span><b>${escapeAttr(categories[0]?.label||"—")}</b><small>${categories.length?money(categories[0].amount):"No purchases yet"}</small></article>
-    </div>
-    <p class="hint card-spending-explainer">Amounts are purchases made on credit cards, grouped by the card's owner—not the account that later pays the bill. Card payments, Banking/reconciliation entries and planned charges are excluded. These totals do not change your budget targets.</p>
-    <div class="budget-detail-grid">
-      <section class="budget-insight-card"><div class="section-kicker">What you bought</div><h4>By category</h4>${renderBudgetBreakdown(categories,"No matching card purchases.")}</section>
-      <section class="budget-insight-card"><div class="section-kicker">Where you charged it</div><h4>By credit card</h4>${renderBudgetBreakdown(cards,"No matching credit-card activity.")}</section>
-    </div>
-    <section class="budget-insight-card card-spending-results">
-      <div class="card-spending-list-head"><h4>Purchases</h4><small>Showing ${visible.length.toLocaleString()} of ${rows.length.toLocaleString()}</small></div>
-      ${rows.length?`<div class="budget-detail-tx-list">${visible.map(tx=>{
-        const c=categoryById(tx.categoryId), d=debtById(tx.debtAccountId);
-        return `<button type="button" class="budget-detail-tx-card card-spending-tx" onclick="openTransaction(${escapeAttr(jsString(tx.originalId||tx.id))},{generated:${!!tx.generated},occurrenceOriginalDate:${escapeAttr(jsString(tx.originalDate||tx.date))},occurrenceDate:${escapeAttr(jsString(tx.date))}})">
-          <span class="budget-detail-tx-top"><span class="card-spending-tx-info"><b>${escapeAttr(tx.title||"Untitled")}</b><small>${escapeAttr(tx.date)}</small></span><strong>${money(Number(tx.amount||0))}</strong></span>
-          <span class="budget-detail-tx-meta"><span>💳 ${escapeAttr(d?.name||"Unknown card")}</span><span>${escapeAttr(c?.emoji||"🏷️")} ${escapeAttr(c?.name||"Unassigned")}</span>${spendingBucketMarkerForTransaction(tx,"budget-bucket-marker")}</span>
-        </button>`;
-      }).join("")}</div>${visible.length<rows.length?`<button type="button" class="ghost card-spending-more" onclick="showMoreCardSpending()">Show ${Math.min(CARD_SPENDING_BATCH_SIZE,rows.length-visible.length)} more (${rows.length-visible.length} remaining)</button>`:""}`:'<div class="empty-state">No cleared card purchases match these filters.</div>'}
-    </section>`;
-}
-window.renderCardSpending=renderCardSpending;
-
 function budgetManagerCategoryText(budget){
   if(isNetSavedBudget(budget)){
     const account=accountById(budgetSavingsAccountId(budget));
@@ -6793,9 +6682,8 @@ function openBudgetDetailView({categoryId, categoryIds=null, budget=null, accoun
   const remaining = amount === null ? null : amount-total;
   const targetDirection = budget ? normalizedBudgetTargetDirection(budget) : "max";
   const performanceEvaluation = budget ? budgetPerformanceEvaluation(total, amount, budget) : null;
-  const accounts = budgetBreakdown(txs, tx=>tx.accountId || tx.debtAccountId || "unknown", id=>{
-    const a=accountById(id), d=debtById(id);
-    return a ? `${a.emoji || "💵"} ${a.name}` : d ? `${d.emoji || "💳"} ${d.name}` : "Unknown account";
+  const accounts = budgetBreakdown(txs, tx=>tx.accountId || "unknown", id=>{
+    const a=accountById(id); return a ? `${a.emoji || "💵"} ${a.name}` : "Unknown account";
   }, budget);
   const merchants = budgetBreakdown(txs, tx=>String(tx.title || "Untitled").trim().toLowerCase(), key=>{
     const match=txs.find(tx=>String(tx.title || "Untitled").trim().toLowerCase()===key); return match?.title || "Untitled";
@@ -6832,7 +6720,7 @@ function openBudgetDetailView({categoryId, categoryIds=null, budget=null, accoun
         const reserveLabel = netSaved ? `<span>${activityAmount < 0 ? "↩ Withdrawal" : "🏦 Deposit"}</span>` : (budget && isBudgetReserveAdjustment(tx) ? `<span>${activityAmount < 0 ? "↩ Prior set-aside credit" : "🔒 Set aside"}</span>` : "");
         return `<article class="budget-detail-tx-card">
           <div class="budget-detail-tx-top"><div><b>${escapeAttr(tx.title || "Untitled")}</b><span>${parseDate(tx.date).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})}</span></div><strong>${money(activityAmount)}</strong></div>
-          <div class="budget-detail-tx-meta"><span>${escapeAttr(transactionFundingLabel(tx))}</span><span>${c?.emoji || "🏷️"} ${escapeAttr(c?.name || "Unassigned")}</span>${spendingBucketMarkerForTransaction(tx,"budget-bucket-marker")}${reserveLabel}<span class="status-pill ${tx.status || "planned"}">${tx.status === "cleared" ? "✓ Cleared" : "○ Planned"}</span></div>
+          <div class="budget-detail-tx-meta"><span>${a?.emoji || "💵"} ${escapeAttr(a?.name || "Unknown account")}</span><span>${c?.emoji || "🏷️"} ${escapeAttr(c?.name || "Unassigned")}</span>${spendingBucketMarkerForTransaction(tx,"budget-bucket-marker")}${reserveLabel}<span class="status-pill ${tx.status || "planned"}">${tx.status === "cleared" ? "✓ Cleared" : "○ Planned"}</span></div>
         </article>`;
       }).join("")}</div>` : `<div class="empty-state">No included transactions for ${range.label}.</div>`}
     </section>`;
@@ -13809,24 +13697,15 @@ if(document.readyState === "loading"){
 // last week's gas payment. The inclusive date fields also work without a term.
 const GLOBAL_SEARCH_BATCH_SIZE=80;
 let globalSearchVisibleCount=GLOBAL_SEARCH_BATCH_SIZE;
-// Credit-card purchases have no checking account: their payment source is
-// debtAccountId. Do not call them "Unknown account" in search or drill-downs.
-function transactionFundingLabel(tx){
-  const cash = accountById(tx?.accountId);
-  if(cash) return `${cash.emoji || "💵"} ${cash.name}`;
-  const debt = debtById(tx?.debtAccountId || tx?.accountId);
-  if(debt) return `${debt.emoji || "💳"} ${debt.name}`;
-  return tx?.accountId ? "Unknown account" : tx?.debtAccountId ? "Unknown card/debt" : "No account";
-}
 function globalSearchMatchingRows(rows, query, fromDate, throughDate, asOf=todayISO()){
   const q=String(query||"").trim().toLowerCase();
   return (rows||[]).filter(tx=>{
     if(fromDate && String(tx.date||"")<fromDate) return false;
     if(throughDate && String(tx.date||"")>throughDate) return false;
     if(!q) return true;
-    const a=accountById(tx.accountId), debt=debtById(tx.debtAccountId), c=categoryById(tx.categoryId);
+    const a=accountById(tx.accountId), c=categoryById(tx.categoryId);
     const bucket=spendingBucketLabel(effectiveTransactionSpendingBucketId(tx),"");
-    return [tx.title,tx.notes,tx.date,tx.amount,a?.name,debt?.name,debt?.owner,c?.name,bucket,tx.status,tx.type]
+    return [tx.title,tx.notes,tx.date,tx.amount,a?.name,c?.name,bucket,tx.status,tx.type]
       .some(v=>String(v??"").toLowerCase().includes(q));
   }).sort((a,b)=>{
     const aFuture=String(a.date||"")>asOf, bFuture=String(b.date||"")>asOf;
@@ -13896,8 +13775,8 @@ function renderGlobalSearch(query=''){
     : '0 matches';
   if(!rows.length){el.innerHTML='<div class="empty-state">No matches for those search filters.</div>';return;}
   el.innerHTML=rows.slice(0,shown).map(tx=>{
-    const c=categoryById(tx.categoryId);
-    return `<button class="global-search-row" onclick="openTransaction('${tx.originalId||tx.id}',{generated:${!!tx.generated},occurrenceOriginalDate:'${tx.originalDate||tx.date}',occurrenceDate:'${tx.date}'})"><span><b>${spendingBucketMarkerForTransaction(tx,"search-bucket-marker")}${escapeAttr(tx.title||'Untitled')}</b><small>${escapeAttr(tx.date)} • ${escapeAttr(transactionFundingLabel(tx))} • ${escapeAttr(c?.name||'Unassigned')} • ${escapeAttr(tx.status)}</small></span><strong>${money(tx.amount)}</strong></button>`;
+    const a=accountById(tx.accountId), c=categoryById(tx.categoryId);
+    return `<button class="global-search-row" onclick="openTransaction('${tx.originalId||tx.id}',{generated:${!!tx.generated},occurrenceOriginalDate:'${tx.originalDate||tx.date}',occurrenceDate:'${tx.date}'})"><span><b>${spendingBucketMarkerForTransaction(tx,"search-bucket-marker")}${escapeAttr(tx.title||'Untitled')}</b><small>${tx.date} • ${a?.name||'Unknown account'} • ${c?.name||'Unassigned'} • ${tx.status}</small></span><strong>${money(tx.amount)}</strong></button>`;
   }).join('')+(shown<rows.length?`<button type="button" class="ghost global-search-more" onclick="showMoreGlobalSearch()">Show ${Math.min(GLOBAL_SEARCH_BATCH_SIZE,rows.length-shown).toLocaleString()} more (${(rows.length-shown).toLocaleString()} remaining)</button>`:'');
 }
 window.renderGlobalSearch=renderGlobalSearch;
@@ -14362,32 +14241,6 @@ function runMoneyNestRegressionTests(options={}){
       ["2027-03-17","2027-03-24","2027-03-31"].forEach(date=>regressionAssert(dates.includes(date),`Missing ${date}`));
       regressionAssert(daysBetween(parseDate("2027-03-10"),parseDate("2027-03-17"))===7,"Calendar-day difference across DST was not 7");
       return "Mar 17/24/31 all generated";
-    }));
-
-    results.push(regressionResult("Credit-card search labels and spending filters exclude payments and reconciliations",()=>{
-      const ds=regressionDataset({
-        accounts:[{id:"joint",name:"Joint Checking",owner:"Joint",type:"cash",startingBalance:200}],
-        debts:[{id:"ty-card",name:"Ty Card",type:"Credit Card",owner:"Ty",balance:100},{id:"mak-card",name:"Mak Card",type:"Credit Card",owner:"Mak",balance:40},{id:"ty-loan",name:"Ty Loan",type:"Loan",owner:"Ty",balance:100}],
-        categories:[{id:"food",name:"Food",emoji:"🍔"},{id:"moving",name:"Moving",emoji:"🏠"},{id:"banking",name:"Banking"}],
-        transactions:[
-          {id:"food",title:"Shell",date:"2026-11-01",amount:35,type:"expense",status:"cleared",accountId:"",debtAccountId:"ty-card",categoryId:"food"},
-          {id:"move",title:"Moving Supplies",date:"2026-11-02",amount:100,type:"expense",status:"cleared",accountId:"",debtAccountId:"mak-card",categoryId:"moving"},
-          {id:"reconcile",title:"Reconcile",date:"2026-11-02",amount:750,type:"expense",status:"cleared",accountId:"",debtAccountId:"ty-card",categoryId:"banking"},
-          {id:"payment",title:"Card payment",date:"2026-11-02",amount:400,type:"transfer",status:"cleared",accountId:"joint",linkedDebtId:"ty-card",categoryId:"credit-card-payment"},
-          {id:"future",title:"Future Food",date:"2026-11-03",amount:60,type:"expense",status:"planned",accountId:"",debtAccountId:"ty-card",categoryId:"food"},
-          {id:"loan",title:"Loan Spend",date:"2026-11-04",amount:12,type:"expense",status:"cleared",accountId:"",debtAccountId:"ty-loan",categoryId:"food"}
-        ]
-      });
-      setSynthetic(ds,false);
-      regressionAssert(transactionFundingLabel(ds.transactions[0]).includes("Ty Card"),"Card funding account incorrectly appears unknown");
-      const search=globalSearchMatchingRows(ds.transactions,"Ty Card","","","2026-11-05");
-      regressionAssert(search.some(tx=>tx.id==="food"),"Search does not match the card name");
-      const all=creditCardPurchaseRows({},"2026-11-05");
-      regressionAssert(all.length===2 && all.reduce((sum,tx)=>sum+tx.amount,0)===135,"Card report counted payments, reconciliations, planned purchases, or loans");
-      regressionAssert(creditCardPurchaseRows({owner:"Ty",categoryId:"food"},"2026-11-05").length===1,"Ty + Food filtering failed");
-      regressionAssert(creditCardPurchaseRows({categoryId:"moving"},"2026-11-05")[0]?.id==="move","Moving category filter failed");
-      regressionAssert(creditCardPurchaseRows({from:"2026-11-02",through:"2026-11-02"},"2026-11-05").length===1,"Inclusive date filter failed");
-      return "Card name in Search; category/owner/date filters; no payments, planned purchases, loans, Banking or Reconcile";
     }));
 
     results.push(regressionResult("Monthly due-day offsets post before due, across months and leap years",()=>{
