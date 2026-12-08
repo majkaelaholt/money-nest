@@ -1,3 +1,10 @@
+## v2-347 — Per-theme photo wallpapers and adjustable panel opacity
+
+- App theme settings now allow a **solid background**, the included Mak collage image, or an uploaded picture for **each individual theme**. The image can be blurred, faded toward the selected app background color, and combined with a panel opacity of 60–100%; adjustments are previewed live and saved using **Save background settings**.
+- A bundled, optimized collage asset (`backgrounds/mak-collage.webp`) avoids increasing financial backups. Uploaded user images are compressed to a small WebP/JPEG data URL and persist in local JSON and cloud backups. Removing a selected image returns the existing solid-color styling. An image choice does not change app color preset reset semantics, transaction category role colors, or custom category overrides.
+- No schema change or new Supabase tables. Full and changed-only archives include the new collage asset; GitHub deployment requires `app.js`, `index.html`, `styles.css`, and `backgrounds/mak-collage.webp`; optional updated `README.md` and `CODEX.md`.
+- Verified **48/48 synthetic regression tests**, mobile 390px and desktop 1280px image/upload controls (no overflow), actual-backup startup, and ZIP integrity.
+
 ## v2-346 — Save an independent category palette to an app theme
 
 - **Settings → Appearance → Transaction category palette**: while **Independent** is selected, use **Save palette to [selected theme] theme** to copy the eight currently previewed category-role colors and role labels into the selected app preset. This works even when hue-slider previews have not been saved separately; it also saves that preview into the Independent working palette.
@@ -384,7 +391,7 @@ Money Nest is a custom static GitHub Pages app for personal budgeting, debts, bi
 
 ## Current expected version
 
-Latest known version: `money-nest-v2-346`
+Latest known version: `money-nest-v2-347`
 
 ### v2-315 Settings + shared controls/forms CSS consolidation guardrails
 
@@ -841,7 +848,7 @@ Example README note:
 ### v2-200
 - Banking is excluded from budgeting. Savings transfers net contributions by direction.
 
-- Current version: money-nest-v2-346. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
+- Current version: money-nest-v2-347. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
 
 
 ### v2-205
@@ -1078,3 +1085,8 @@ Example README note:
 - v2-287: Budget performance is full-month and independent of spending-view/account filters; category analysis remains filterable and no longer implies category-budget ownership.
 - v2-289: Budget targets can be fixed, per-weekday occurrence, or per paycheck with optional month-specific overrides; effective targets are used consistently across performance/details/manager/CSV.
 
+
+
+## Money Nest v2-347 — per-theme background images
+
+Settings → Appearance → App theme → Background image & panel transparency now lets each theme use its solid background, the bundled Mak collage (`backgrounds/mak-collage.webp`), or a custom uploaded image. Drag Blur (0–25px), Image overlay/fade (0–85%), and Panel opacity (60–100%) for immediate live preview, then click Save background settings. The editor's image and sliders apply to the selected theme only; selecting another theme discards an unsaved preview. Each theme's optional `settings.appearance.themeWallpapers[themeId]` record stores `source`, `blur`, `overlay`, `panelOpacity`, and (only for custom uploads) a browser-compressed WebP/JPEG data URL. Uploaded images are automatically resized and bounded to keep localStorage, JSON backups, and Supabase manageable; the included collage stores only an asset selector, not base64 image data. The bundled image file must be uploaded to GitHub along with the new code. Built-in solid themes and the independent category palette remain backward compatible, and Reset app preset resets app colors without removing the separate background-image choice. No change to schema 230 or financial calculations.

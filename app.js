@@ -1,5 +1,5 @@
 const STORAGE_KEY = "moneyNest.v2.113";
-const APP_VERSION = "2-346";
+const APP_VERSION = "2-347";
 const CURRENT_SCHEMA_VERSION = 230;
 const UI_PREFS_KEY = `${STORAGE_KEY}.uiPrefs`;
 
@@ -813,6 +813,7 @@ function normalizePaletteSettings(d){
   a.customPaletteOriginalV222 = true;
   a.customPalette.name="Custom";
   a.paletteOverrides ||= {};
+  a.themeWallpapers ||= {}; // v2-347: optional, per-theme image/blur/overlay/panel opacity
   // v2-258: optional per-palette user reset baselines. Missing values safely fall back to built-ins.
   a.paletteResetDefaults ||= {};
   (d.categories||[]).forEach(c=>{
@@ -865,6 +866,7 @@ function applyMoneyNestPalette(){
   Object.entries(vars).forEach(([k,v])=>v&&root.style.setProperty(k,v));
   const pageBgStart=blendPaletteHex(app.bg||MONEY_NEST_PALETTES.legacy.app.bg,"#ffffff",.10);
   document.body.style.background=`linear-gradient(135deg, ${pageBgStart}, ${app.bg||MONEY_NEST_PALETTES.legacy.app.bg})`;
+  applyThemeBackground();
 }
 const DEFAULT_PALETTE_ROLE_LABELS={light1:"Bills",light2:"Essentials",medium1:"Everyday 1",medium2:"Everyday 2",dark1:"Flexible spending",dark2:"Flexible 2",accent1:"Accent 1",accent2:"Accent 2"};
 function paletteRoleLabel(role,paletteId=data?.settings?.appearance?.paletteId){
@@ -896,6 +898,153 @@ function paletteResetDefaultForId(id){
   const saved=a.paletteResetDefaults?.[id];
   return saved ? paletteSnapshot(saved,id==="custom"?"Custom":(MONEY_NEST_PALETTES[id]?.name||saved.name||"Palette")) : builtInPaletteResetDefault(id);
 }
+// v2-347: Photo backgrounds are opt-in and per app preset. Bundled collage stays
+// a static site asset (not duplicated inside cloud/JSON). Personal uploads are
+// downsampled and encoded in the backup so they can follow the user to another device.
+const MONEY_NEST_COLLAGE_PATH="backgrounds/mak-collage.webp";
+const THEME_BACKGROUND_DEFAULTS=Object.freeze({source:"none",imageData:"",blur:7,overlay:38,panelOpacity:94});
+function clampThemeBackgroundNumber(value,low,high,fallback){
+  const num=Number(value);
+  return Number.isFinite(num)?Math.min(high,Math.max(low,num)):fallback;
+}
+function validThemeBackgroundImage(src){
+  return typeof src==="string" && src.length<=370000 && /^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(src);
+}
+function normalizedThemeBackground(settings){
+  const saved=settings && typeof settings==="object"?settings:{};
+  const source=["none","collage","upload"].includes(saved.source)?saved.source:"none";
+  const imageData=validThemeBackgroundImage(saved.imageData)?saved.imageData:"";
+  return {
+    source:source==="upload" && !imageData?"none":source,
+    imageData:source==="upload"?imageData:"",
+    blur:clampThemeBackgroundNumber(saved.blur,0,25,THEME_BACKGROUND_DEFAULTS.blur),
+    overlay:clampThemeBackgroundNumber(saved.overlay,0,85,THEME_BACKGROUND_DEFAULTS.overlay),
+    panelOpacity:clampThemeBackgroundNumber(saved.panelOpacity,60,100,THEME_BACKGROUND_DEFAULTS.panelOpacity)
+  };
+}
+function themeBackgroundForId(id=data?.settings?.appearance?.paletteId){
+  return normalizedThemeBackground(data?.settings?.appearance?.themeWallpapers?.[id]);
+}
+function themeBackgroundImageUrl(settings){
+  if(settings.source==="collage")return MONEY_NEST_COLLAGE_PATH;
+  if(settings.source==="upload" && validThemeBackgroundImage(settings.imageData))return settings.imageData;
+  return "";
+}
+function ensureThemeBackgroundLayer(){
+  if(!document.body)return null;
+  let layer=document.getElementById("moneyNestThemeWallpaper");
+  if(!layer){
+    layer=document.createElement("div");layer.id="moneyNestThemeWallpaper";
+    layer.className="money-nest-theme-wallpaper";
+    layer.setAttribute("aria-hidden","true");
+    layer.innerHTML='<div class="money-nest-wallpaper-photo"></div><div class="money-nest-wallpaper-overlay"></div>';
+    document.body.insertBefore(layer,document.body.firstChild);
+  }
+  return layer;
+}
+function applyThemeBackground(settings=themeBackgroundForId()){
+  if(!document.body)return;
+  const layer=ensureThemeBackgroundLayer(), imageUrl=themeBackgroundImageUrl(settings);
+  document.body.classList.toggle("money-nest-image-bg",!!imageUrl);
+  layer.hidden=!imageUrl;
+  const photo=layer.querySelector(".money-nest-wallpaper-photo");
+  photo.style.backgroundImage=imageUrl?`url("${imageUrl}")`:"none";
+  document.documentElement.style.setProperty("--mn-wallpaper-blur",`${settings.blur}px`);
+  document.documentElement.style.setProperty("--mn-wallpaper-overlay",`${settings.overlay}%`);
+  document.documentElement.style.setProperty("--mn-panel-opacity",`${settings.panelOpacity}%`);
+}
+let themeBackgroundDraft=null;
+let themeBackgroundDraftTheme="";
+function readThemeBackgroundEditor(){
+  const id=data?.settings?.appearance?.paletteId;
+  const old=themeBackgroundDraft && themeBackgroundDraftTheme===id ? themeBackgroundDraft : themeBackgroundForId(id);
+  const source=document.getElementById("themeBackgroundSource")?.value || old.source;
+  return normalizedThemeBackground({
+    ...old,source,
+    blur:document.getElementById("themeBackgroundBlur")?.value??old.blur,
+    overlay:document.getElementById("themeBackgroundOverlay")?.value??old.overlay,
+    panelOpacity:document.getElementById("themeBackgroundPanelOpacity")?.value??old.panelOpacity
+  });
+}
+function renderThemeBackgroundEditorPreview(settings){
+  const box=document.getElementById("themeBackgroundSample");
+  if(box){
+    const img=box.querySelector(".theme-background-sample-image");
+    const veil=box.querySelector(".theme-background-sample-overlay");
+    const mock=box.querySelector(".theme-background-sample-panel");
+    const url=themeBackgroundImageUrl(settings);
+    box.classList.toggle("has-image",!!url);
+    img.style.backgroundImage=url?`url("${url}")`:"none";
+    img.style.filter=`blur(${Math.min(8,settings.blur/3)}px)`;
+    veil.style.background=`color-mix(in srgb,var(--bg) ${settings.overlay}%,transparent)`;
+    mock.style.background=`color-mix(in srgb,var(--panel) ${settings.panelOpacity}%,transparent)`;
+  }
+  for(const [id,val,suffix] of [["themeBackgroundBlurValue",settings.blur,"px"],["themeBackgroundOverlayValue",settings.overlay,"%"],["themeBackgroundPanelOpacityValue",settings.panelOpacity,"%"]]){
+    const el=document.getElementById(id);if(el)el.textContent=`${val}${suffix}`;
+  }
+  const uploadNotice=document.getElementById("themeBackgroundUploadNotice");
+  if(uploadNotice)uploadNotice.textContent=settings.source==="upload"?"Custom image ready to save with this theme.":settings.source==="collage"?"Included collage (no extra backup storage).":"Solid color background; no image used.";
+}
+window.previewThemeBackgroundEditor=()=>{
+  const id=data?.settings?.appearance?.paletteId;
+  themeBackgroundDraft=readThemeBackgroundEditor();themeBackgroundDraftTheme=id;
+  renderThemeBackgroundEditorPreview(themeBackgroundDraft);
+  applyThemeBackground(themeBackgroundDraft);
+};
+window.uploadThemeBackgroundImage=async(input)=>{
+  const file=input?.files?.[0];if(!file)return;
+  const id=data?.settings?.appearance?.paletteId;
+  if(!file.type.startsWith("image/") || file.size>15*1024*1024){
+    alert("Choose an image smaller than 15 MB (JPEG, PNG or WebP work best).");input.value="";return;
+  }
+  const image=new Image(), objectUrl=URL.createObjectURL(file);
+  try{
+    await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error("This image format could not be opened by your browser."));image.src=objectUrl;});
+    if(data?.settings?.appearance?.paletteId!==id)return; // Theme changed during upload.
+    const canvas=document.createElement("canvas"), ctx=canvas.getContext("2d");
+    if(!ctx)throw new Error("Image conversion is unavailable in this browser.");
+    let result="";
+    // Keep JSON/cloud/localStorage backups practical even with multiple themes.
+    for(const maxEdge of [1600,1350,1100,850,650]){
+      const scale=Math.min(1,maxEdge/Math.max(image.naturalWidth,image.naturalHeight));
+      canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+      canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+      ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+      for(const quality of [.76,.64,.52]){
+        let dataUrl=canvas.toDataURL("image/webp",quality);
+        if(!dataUrl.startsWith("data:image/webp;"))dataUrl=canvas.toDataURL("image/jpeg",quality);
+        if(validThemeBackgroundImage(dataUrl) && dataUrl.length<=305000){result=dataUrl;break;}
+      }
+      if(result)break;
+    }
+    if(!result)throw new Error("This image couldn't be reduced enough for a safe Money Nest backup. Try a smaller image.");
+    themeBackgroundDraft={...readThemeBackgroundEditor(),source:"upload",imageData:result};
+    themeBackgroundDraftTheme=id;
+    const sourceSelect=document.getElementById("themeBackgroundSource");
+    if(sourceSelect){
+      if(!Array.from(sourceSelect.options).some(option=>option.value==="upload")){
+        const option=document.createElement("option");option.value="upload";option.textContent="My uploaded image";
+        sourceSelect.add(option);
+      }
+      sourceSelect.value="upload";
+    }
+    renderThemeBackgroundEditorPreview(themeBackgroundDraft);
+    applyThemeBackground(themeBackgroundDraft);
+  }catch(err){alert(`Couldn't use that picture: ${err.message||err}`);}
+  finally{URL.revokeObjectURL(objectUrl);input.value="";}
+};
+window.saveThemeBackgroundEditor=()=>{
+  const a=data.settings.appearance;normalizePaletteSettings(data);
+  const id=a.paletteId, next=readThemeBackgroundEditor();
+  if(next.source==="upload" && !next.imageData){alert("Choose a custom image first.");return;}
+  const old=a.themeWallpapers[id];
+  a.themeWallpapers[id]=next;
+  const ok=saveData();
+  if(ok===false){if(old===undefined)delete a.themeWallpapers[id];else a.themeWallpapers[id]=old;return;}
+  themeBackgroundDraft=null;themeBackgroundDraftTheme="";
+  applyThemeBackground();renderAppearanceSettings();
+};
+
 function readActivePaletteEditor(){
   const a=data.settings.appearance;
   const edited={name:a.paletteId==="custom"?"Custom":(MONEY_NEST_PALETTES[a.paletteId]?.name||"Adjusted"),roles:{...activePalette().roles},app:{}};
@@ -920,6 +1069,7 @@ function renderAppearanceSettings(){
   const selectedName=a.paletteId==="custom"?"Custom":(MONEY_NEST_PALETTES[a.paletteId]?.name||"Custom");
   const appEditorOpen=el.querySelector('.app-palette-section')?.open ?? true;
   const categoryEditorOpen=el.querySelector('.category-palette-section')?.open ?? independent;
+  const wallpaperSettings=themeBackgroundForId(a.paletteId);
   const appInputs=[
     ["accent","App accent","#8c6f4d"],["accent2","Secondary accent","#b7835a"],
     ["bg","App background","#f5efe6"],["panel","Main panels","#fffaf3"],
@@ -935,6 +1085,32 @@ function renderAppearanceSettings(){
     <p class="hint">These colors can change without affecting an independent transaction palette.</p>
     <div class="palette-choice-grid">${choices.map(x=>{const preview=paletteForId(x.id);const app=preview?.app||{};return `<button type="button" class="palette-choice ${a.paletteId===x.id?'active':''}" onclick="selectMoneyNestPalette('${x.id}')"><span class="palette-swatches">${["bg","panel","panel2","accent","accent2","ink","muted","line"].map(r=>`<i style="background:${app[r]||'#ddd'}"></i>`).join('')}</span><b>${x.name}</b>${appPaletteIsAdjusted(x.id)?'<small>Adjusted</small>':''}</button>`}).join('')}</div>
     <div class="palette-editor-head"><div><b>Adjust ${selectedName} app colors</b><small>Saved with this app preset and included in JSON/cloud backups.</small></div></div>
+    <details class="theme-background-editor" open>
+      <summary><b>Background image & panel transparency</b><small>Saved separately for each app theme</small></summary>
+      <div class="theme-background-form">
+        <div class="theme-background-fields">
+          <label>Background for ${escapeAttr(selectedName)}
+            <select id="themeBackgroundSource" onchange="previewThemeBackgroundEditor()">
+              <option value="none" ${wallpaperSettings.source==="none"?'selected':''}>Solid theme color</option>
+              <option value="collage" ${wallpaperSettings.source==="collage"?'selected':''}>Mak's collage (included)</option>
+              ${wallpaperSettings.source==="upload"?'<option value="upload" selected>My uploaded image</option>':''}
+            </select>
+          </label>
+          <label class="theme-background-upload">Upload / replace image
+            <input id="themeBackgroundFile" type="file" accept="image/*" onchange="uploadThemeBackgroundImage(this)">
+          </label>
+        </div>
+        <div class="theme-background-preview" id="themeBackgroundSample" aria-label="Background and panel opacity preview"><div class="theme-background-sample-image"></div><div class="theme-background-sample-overlay"></div><div class="theme-background-sample-panel"><b>Money Nest preview</b><small>Cards stay readable over your image.</small></div></div>
+        <p id="themeBackgroundUploadNotice" class="hint"></p>
+        <div class="theme-background-sliders">
+          <label>Blur <output id="themeBackgroundBlurValue">${wallpaperSettings.blur}px</output><input id="themeBackgroundBlur" type="range" min="0" max="25" step="1" value="${wallpaperSettings.blur}" oninput="previewThemeBackgroundEditor()"></label>
+          <label>Image overlay / fade <output id="themeBackgroundOverlayValue">${wallpaperSettings.overlay}%</output><input id="themeBackgroundOverlay" type="range" min="0" max="85" step="1" value="${wallpaperSettings.overlay}" oninput="previewThemeBackgroundEditor()"></label>
+          <label>Panel opacity <output id="themeBackgroundPanelOpacityValue">${wallpaperSettings.panelOpacity}%</output><input id="themeBackgroundPanelOpacity" type="range" min="60" max="100" step="1" value="${wallpaperSettings.panelOpacity}" oninput="previewThemeBackgroundEditor()"></label>
+        </div>
+        <p class="hint">Drag to preview instantly across the app; Save background settings to keep the changes. Overlay fades the image toward your app background color. Uploaded pictures are compressed and included in JSON/cloud backups; the bundled collage doesn't add data to backups.</p>
+        <div class="inline-actions palette-actions"><button type="button" class="primary small" onclick="saveThemeBackgroundEditor()">Save background settings</button></div>
+      </div>
+    </details>
     <div class="palette-global-hue"><label for="appHueFamily">Choose an app hue family <small>App accent is the rainbow reference; the other colors rotate together.</small></label>
       <div class="palette-global-hue-track"><input id="appHueFamily" type="range" class="rainbow-hue-range" min="0" max="359" step="1" value="${appAccentHue}" aria-label="App color family, from red through the rainbow" oninput="previewPaletteHueFamily('app',this.value)"><output id="appHueFamilyLabel" for="appHueFamily">${paletteHueName(appAccentHue)}</output></div>
       <div class="palette-live-swatches" id="appPalettePreview">${appInputs.map(([key,name,defaultColor])=>`<span data-app-preview="${key}" style="background:${key==='panelSecondary'?paletteSecondaryPanelColor(p.app||{}):(p.app?.[key]||defaultColor)}" title="${name}"></span>`).join('')}</div>
@@ -959,6 +1135,7 @@ function renderAppearanceSettings(){
     <div class="inline-actions palette-actions"><button type="button" class="primary small" onclick="saveTransactionCategoryPalette()">Save category colors</button>${independent?`<button type="button" class="ghost small" onclick="saveIndependentCategoryPaletteToTheme()">Save palette to ${escapeAttr(selectedName)} theme</button>`:''}<button type="button" class="ghost small" onclick="resetTransactionCategoryPalette()">Reset category colors${independent?' to snapshot':''}</button></div>
     <p class="hint">${independent?`Save palette to ${escapeAttr(selectedName)} theme copies the colors and role labels currently shown (even unsaved slider changes) to that theme, while keeping your Independent palette. Switch to Follow app theme to use each theme's saved category colors automatically.`:`Category colors and role names you save here belong to ${escapeAttr(selectedName)}. Switching themes loads that theme's own saved category colors.`} Individual category color overrides always stay intact.</p>
   </details>`;
+  renderThemeBackgroundEditorPreview(wallpaperSettings);
 }
 window.changeCategoryPaletteMode=mode=>{
   const a=data.settings.appearance; normalizePaletteSettings(data);
@@ -1090,7 +1267,7 @@ window.resetTransactionCategoryPalette=()=>{
   }
   applyMoneyNestPalette();saveData();renderAppearanceSettings();
 };
-window.selectMoneyNestPalette=id=>{data.settings.appearance.paletteId=id;applyMoneyNestPalette();saveData();renderAppearanceSettings();};
+window.selectMoneyNestPalette=id=>{themeBackgroundDraft=null;themeBackgroundDraftTheme="";data.settings.appearance.paletteId=id;applyMoneyNestPalette();saveData();renderAppearanceSettings();};
 window.saveActiveMoneyNestPalette=()=>{
   saveActivePaletteEditorState();
   applyMoneyNestPalette();saveData();renderAppearanceSettings();
@@ -14663,6 +14840,26 @@ function runMoneyNestRegressionTests(options={}){
       regressionAssert(roundTrip.settings.appearance.categoryPalette.mode==="independent","Independent setting failed a JSON round-trip");
       return "Theme-specific role colors/labels persist; Follow switches palettes while Independent, app colors, and category overrides stay safe";
     }));
+    results.push(regressionResult("Per-theme photo backgrounds preserve categories and safe backup structure",()=>{
+      const ds=regressionDataset(), original=data;
+      try{
+        ds.settings.appearance={paletteId:"rose",paletteOverrides:{},paletteResetDefaults:{}};
+        setSynthetic(ds,false);normalizePaletteSettings(ds);
+        const first=normalizedThemeBackground({source:"collage",blur:12,overlay:50,panelOpacity:83});
+        ds.settings.appearance.themeWallpapers.rose=first;
+        ds.settings.appearance.themeWallpapers.blue=normalizedThemeBackground({source:"none",blur:0,overlay:0,panelOpacity:100});
+        const roleBefore=JSON.stringify(categoryPaletteRoleColors());
+        regressionAssert(themeBackgroundImageUrl(themeBackgroundForId("rose"))===MONEY_NEST_COLLAGE_PATH,"Bundled collage URL not selected");
+        regressionAssert(themeBackgroundImageUrl(themeBackgroundForId("blue"))==="","Solid-color theme incorrectly shows an image");
+        regressionAssert(themeBackgroundForId("rose").panelOpacity===83,"Opacity not saved per theme");
+        regressionAssert(normalizedThemeBackground({source:"upload",imageData:"https://bad.example/test.svg"}).source==="none","Unsafe photo URL accepted");
+        regressionAssert(normalizedThemeBackground({source:"collage",blur:999,overlay:-80,panelOpacity:12}).panelOpacity===60,"Opacity not bounded");
+        regressionAssert(JSON.stringify(categoryPaletteRoleColors())===roleBefore,"Wallpaper changed category colors");
+        const again=JSON.parse(JSON.stringify(ds));
+        regressionAssert(again.settings.appearance.themeWallpapers.rose.blur===12,"Background settings missing from JSON backup");
+        return "Per-theme image/blur/overlay/opacity persist without touching categories or schema";
+      }finally{data=original;}
+    }));
     results.push(regressionResult("Category palette decouples theme and hue preserves role shades",()=>{
       const ds=regressionDataset();
       ds.settings.appearance={paletteId:"custom",customPalette:paletteSnapshot(MONEY_NEST_PALETTES.legacy,"Custom")};
@@ -15998,3 +16195,5 @@ const RECURRING_REPAIR_231_KEY = `${STORAGE_KEY}.recurringRepair231`;
 // v2-344: App theme preset 'Adjusted' badge checks app colors against effective reset baseline; preserved transaction role overrides do not trigger it.
 // v2-345: Rainbow hue-family sliders preview all app/category swatches live; individual hue sliders preserve saturation/lightness while independent category palettes stay separate.
 // v2-346: Save Independent category role colors and labels to the selected app preset, then Follow app theme to use each preset's own saved category palette.
+
+// v2-347: App presets may carry a bundled or compressed user photo, blur/tint, and panel-opacity settings without changing category palettes.
