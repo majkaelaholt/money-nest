@@ -1,3 +1,9 @@
+## v2-348 — Theme-aware calendar translucency and cleaner navigation
+- Calendar toolbar now follows the selected theme instead of always showing cream.
+- Independent Calendar opacity (55–100%) per photo theme softens headers/days while keeping low/high balance highlights.
+- Wallpaper page titles have a readable glass backing; sidebar selected/hovered items use bold text instead of filled blocks.
+- Existing personal category palettes, app colors, financial records and cloud schema remain unchanged.
+
 ## v2-347 — Per-theme photo wallpapers and adjustable panel opacity
 
 - App theme settings now allow a **solid background**, the included Mak collage image, or an uploaded picture for **each individual theme**. The image can be blurred, faded toward the selected app background color, and combined with a panel opacity of 60–100%; adjustments are previewed live and saved using **Save background settings**.
@@ -391,7 +397,7 @@ Money Nest is a custom static GitHub Pages app for personal budgeting, debts, bi
 
 ## Current expected version
 
-Latest known version: `money-nest-v2-347`
+Latest known version: `money-nest-v2-348`
 
 ### v2-315 Settings + shared controls/forms CSS consolidation guardrails
 
@@ -848,7 +854,7 @@ Example README note:
 ### v2-200
 - Banking is excluded from budgeting. Savings transfers net contributions by direction.
 
-- Current version: money-nest-v2-347. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
+- Current version: money-nest-v2-348. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
 
 
 ### v2-205

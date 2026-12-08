@@ -7564,3 +7564,96 @@ body.money-nest-image-bg .side-card,body.money-nest-image-bg .sidebar{
 .theme-background-sliders input[type=range]{padding:0;accent-color:var(--accent);width:100%;background:transparent}
 .theme-background-editor .hint{line-height:1.5}
 @media(max-width:760px){.theme-background-fields{grid-template-columns:1fr}.theme-background-sliders{grid-template-columns:1fr}.theme-background-preview{height:145px}.theme-background-editor>summary small{display:block}}
+
+
+/* v2-348 — Theme-aware wallpaper surfaces: the calendar and the navigation
+   are deliberately independent of the general panel-opacity slider. */
+/* Calendar toolbar previously used a fixed cream value from a legacy rule.
+   Let all themes provide its color, even when no photo is active. */
+#calendar.view.active .calendar-toolbar-local,
+body.money-nest-view-calendar #calendar .calendar-toolbar.calendar-toolbar-local {
+  background:var(--panel) !important;
+  color:var(--ink);
+  border-color:var(--line);
+}
+/* Give the exposed page title an understated legibility surface when a
+   photograph is present; preserve the ordinary solid-color header. */
+body.money-nest-image-bg .topbar:not(.calendar-toolbar){
+  background:color-mix(in srgb,var(--panel) 82%,transparent);
+  border:1px solid color-mix(in srgb,var(--line) 60%,transparent);
+  border-radius:17px;
+  padding:10px 14px;
+  backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);
+}
+body.money-nest-image-bg .topbar .eyebrow{
+  color:var(--ink);
+  font-weight:950;
+  opacity:1;
+  text-shadow:0 1px 0 color-mix(in srgb,var(--panel) 88%,transparent);
+}
+/* Do not rely on a colored pill to show the selected sidebar destination. */
+.sidebar .nav-btn.active,
+.sidebar .nav-btn:hover{
+  background:transparent !important;
+  box-shadow:none !important;
+  color:var(--ink) !important;
+  text-shadow:0 1px 3px color-mix(in srgb,var(--panel) 80%,transparent);
+  font-weight:950;
+}
+.sidebar .nav-btn.active .nav-text,
+.sidebar .nav-btn:hover .nav-text{font-size:1.06em}
+.sidebar .nav-btn:focus-visible{
+  outline:2px solid var(--accent);
+  outline-offset:2px;
+}
+/* Wallpaper-only transparency means existing solid theme calendars keep
+   their familiar solid look. Use a separately adjustable opacity for every
+   normal day, while preserving red/green cash-floor alerts. */
+body.money-nest-image-bg #calendar.view.active .calendar-toolbar-local,
+body.money-nest-image-bg.money-nest-view-calendar #calendar .calendar-toolbar.calendar-toolbar-local{
+  background:color-mix(in srgb,var(--panel) var(--mn-calendar-header-opacity,94%),transparent) !important;
+  backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);
+}
+body.money-nest-image-bg #calendarGrid.calendar{
+  background:color-mix(in srgb,var(--line) 32%,transparent);
+}
+body.money-nest-image-bg #calendarGrid .day-head{
+  background:color-mix(in srgb,var(--panel) var(--mn-calendar-header-opacity,94%),transparent) !important;
+  backdrop-filter:blur(2px);
+}
+body.money-nest-image-bg #calendarGrid .day{
+  background:color-mix(in srgb,var(--panel) var(--mn-calendar-opacity,88%),transparent) !important;
+  backdrop-filter:blur(2px);
+}
+body.money-nest-image-bg #calendarGrid .day.other{
+  background:color-mix(in srgb,var(--panel-2) var(--mn-calendar-opacity,88%),transparent) !important;
+}
+body.money-nest-image-bg #calendarGrid .day.lowest-balance-day,
+body.money-nest-image-bg #calendarGrid .day.upcoming-lowest-day{
+  background:linear-gradient(rgba(218,78,78,.16),rgba(218,78,78,.16)),
+    color-mix(in srgb,var(--panel) var(--mn-calendar-opacity,88%),transparent) !important;
+}
+body.money-nest-image-bg #calendarGrid .day.highest-balance-day{
+  background:linear-gradient(rgba(92,166,104,.15),rgba(92,166,104,.15)),
+    color-mix(in srgb,var(--panel) var(--mn-calendar-opacity,88%),transparent) !important;
+}
+/* Keep the selected nav label obvious without enlarging tiny mobile tab
+   text enough to crowd adjacent destinations. */
+@media(max-width:700px){
+  html:not(.money-nest-ipad) .sidebar .nav-btn.active{
+    background:transparent !important;
+    box-shadow:none !important;
+  }
+  html:not(.money-nest-ipad) .sidebar .nav-btn.active .mobile-nav-text{
+    color:var(--ink);
+    font-weight:1000 !important;
+    text-decoration:underline;
+    text-underline-offset:3px;
+    text-decoration-thickness:1.5px;
+  }
+}
+/* Four wallpaper controls read more cleanly as two balanced rows on desktop. */
+.theme-background-sliders{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:760px){.theme-background-sliders{grid-template-columns:1fr}}

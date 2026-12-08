@@ -1,3 +1,9 @@
+## v2-348 — Theme-aware calendar translucency and cleaner navigation
+- Calendar toolbar now follows the selected theme instead of always showing cream.
+- Independent Calendar opacity (55–100%) per photo theme softens headers/days while keeping low/high balance highlights.
+- Wallpaper page titles have a readable glass backing; sidebar selected/hovered items use bold text instead of filled blocks.
+- Existing personal category palettes, app colors, financial records and cloud schema remain unchanged.
+
 ## v2-347 — Per-theme photo wallpapers and adjustable panel opacity
 
 - App theme settings now allow a **solid background**, the included Mak collage image, or an uploaded picture for **each individual theme**. The image can be blurred, faded toward the selected app background color, and combined with a panel opacity of 60–100%; adjustments are previewed live and saved using **Save background settings**.
@@ -831,7 +837,7 @@ Maintenance follow-up: Recent Changes is now capped by bytes instead of only ite
 
 Money Nest is a personal budgeting, debt, and cashflow planning app built for paycheck-to-paycheck money management.
 
-Current version: `money-nest-v2-347`
+Current version: `money-nest-v2-348`
 
 ## Important Notes
 

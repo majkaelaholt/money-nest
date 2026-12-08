@@ -1,5 +1,5 @@
 const STORAGE_KEY = "moneyNest.v2.113";
-const APP_VERSION = "2-347";
+const APP_VERSION = "2-348";
 const CURRENT_SCHEMA_VERSION = 230;
 const UI_PREFS_KEY = `${STORAGE_KEY}.uiPrefs`;
 
@@ -902,7 +902,7 @@ function paletteResetDefaultForId(id){
 // a static site asset (not duplicated inside cloud/JSON). Personal uploads are
 // downsampled and encoded in the backup so they can follow the user to another device.
 const MONEY_NEST_COLLAGE_PATH="backgrounds/mak-collage.webp";
-const THEME_BACKGROUND_DEFAULTS=Object.freeze({source:"none",imageData:"",blur:7,overlay:38,panelOpacity:94});
+const THEME_BACKGROUND_DEFAULTS=Object.freeze({source:"none",imageData:"",blur:7,overlay:38,panelOpacity:94,calendarOpacity:88});
 function clampThemeBackgroundNumber(value,low,high,fallback){
   const num=Number(value);
   return Number.isFinite(num)?Math.min(high,Math.max(low,num)):fallback;
@@ -919,7 +919,8 @@ function normalizedThemeBackground(settings){
     imageData:source==="upload"?imageData:"",
     blur:clampThemeBackgroundNumber(saved.blur,0,25,THEME_BACKGROUND_DEFAULTS.blur),
     overlay:clampThemeBackgroundNumber(saved.overlay,0,85,THEME_BACKGROUND_DEFAULTS.overlay),
-    panelOpacity:clampThemeBackgroundNumber(saved.panelOpacity,60,100,THEME_BACKGROUND_DEFAULTS.panelOpacity)
+    panelOpacity:clampThemeBackgroundNumber(saved.panelOpacity,60,100,THEME_BACKGROUND_DEFAULTS.panelOpacity),
+    calendarOpacity:clampThemeBackgroundNumber(saved.calendarOpacity,55,100,THEME_BACKGROUND_DEFAULTS.calendarOpacity)
   };
 }
 function themeBackgroundForId(id=data?.settings?.appearance?.paletteId){
@@ -952,6 +953,8 @@ function applyThemeBackground(settings=themeBackgroundForId()){
   document.documentElement.style.setProperty("--mn-wallpaper-blur",`${settings.blur}px`);
   document.documentElement.style.setProperty("--mn-wallpaper-overlay",`${settings.overlay}%`);
   document.documentElement.style.setProperty("--mn-panel-opacity",`${settings.panelOpacity}%`);
+  document.documentElement.style.setProperty("--mn-calendar-opacity",`${settings.calendarOpacity}%`);
+  document.documentElement.style.setProperty("--mn-calendar-header-opacity",`${Math.min(100,settings.calendarOpacity+6)}%`);
 }
 let themeBackgroundDraft=null;
 let themeBackgroundDraftTheme="";
@@ -963,7 +966,8 @@ function readThemeBackgroundEditor(){
     ...old,source,
     blur:document.getElementById("themeBackgroundBlur")?.value??old.blur,
     overlay:document.getElementById("themeBackgroundOverlay")?.value??old.overlay,
-    panelOpacity:document.getElementById("themeBackgroundPanelOpacity")?.value??old.panelOpacity
+    panelOpacity:document.getElementById("themeBackgroundPanelOpacity")?.value??old.panelOpacity,
+    calendarOpacity:document.getElementById("themeBackgroundCalendarOpacity")?.value??old.calendarOpacity
   });
 }
 function renderThemeBackgroundEditorPreview(settings){
@@ -979,7 +983,7 @@ function renderThemeBackgroundEditorPreview(settings){
     veil.style.background=`color-mix(in srgb,var(--bg) ${settings.overlay}%,transparent)`;
     mock.style.background=`color-mix(in srgb,var(--panel) ${settings.panelOpacity}%,transparent)`;
   }
-  for(const [id,val,suffix] of [["themeBackgroundBlurValue",settings.blur,"px"],["themeBackgroundOverlayValue",settings.overlay,"%"],["themeBackgroundPanelOpacityValue",settings.panelOpacity,"%"]]){
+  for(const [id,val,suffix] of [["themeBackgroundBlurValue",settings.blur,"px"],["themeBackgroundOverlayValue",settings.overlay,"%"],["themeBackgroundPanelOpacityValue",settings.panelOpacity,"%"],["themeBackgroundCalendarOpacityValue",settings.calendarOpacity,"%"]]){
     const el=document.getElementById(id);if(el)el.textContent=`${val}${suffix}`;
   }
   const uploadNotice=document.getElementById("themeBackgroundUploadNotice");
@@ -1106,8 +1110,9 @@ function renderAppearanceSettings(){
           <label>Blur <output id="themeBackgroundBlurValue">${wallpaperSettings.blur}px</output><input id="themeBackgroundBlur" type="range" min="0" max="25" step="1" value="${wallpaperSettings.blur}" oninput="previewThemeBackgroundEditor()"></label>
           <label>Image overlay / fade <output id="themeBackgroundOverlayValue">${wallpaperSettings.overlay}%</output><input id="themeBackgroundOverlay" type="range" min="0" max="85" step="1" value="${wallpaperSettings.overlay}" oninput="previewThemeBackgroundEditor()"></label>
           <label>Panel opacity <output id="themeBackgroundPanelOpacityValue">${wallpaperSettings.panelOpacity}%</output><input id="themeBackgroundPanelOpacity" type="range" min="60" max="100" step="1" value="${wallpaperSettings.panelOpacity}" oninput="previewThemeBackgroundEditor()"></label>
+          <label>Calendar opacity <output id="themeBackgroundCalendarOpacityValue">${wallpaperSettings.calendarOpacity}%</output><input id="themeBackgroundCalendarOpacity" type="range" min="55" max="100" step="1" value="${wallpaperSettings.calendarOpacity}" oninput="previewThemeBackgroundEditor()"></label>
         </div>
-        <p class="hint">Drag to preview instantly across the app; Save background settings to keep the changes. Overlay fades the image toward your app background color. Uploaded pictures are compressed and included in JSON/cloud backups; the bundled collage doesn't add data to backups.</p>
+        <p class="hint">Drag to preview instantly across the app; Save background settings to keep the changes. Overlay fades the image toward your app background color. Calendar opacity adjusts its header and day cells without changing other cards; important balance highlights remain visible. Uploaded pictures are compressed and included in JSON/cloud backups; the bundled collage doesn't add data to backups.</p>
         <div class="inline-actions palette-actions"><button type="button" class="primary small" onclick="saveThemeBackgroundEditor()">Save background settings</button></div>
       </div>
     </details>
@@ -14854,6 +14859,7 @@ function runMoneyNestRegressionTests(options={}){
         regressionAssert(themeBackgroundForId("rose").panelOpacity===83,"Opacity not saved per theme");
         regressionAssert(normalizedThemeBackground({source:"upload",imageData:"https://bad.example/test.svg"}).source==="none","Unsafe photo URL accepted");
         regressionAssert(normalizedThemeBackground({source:"collage",blur:999,overlay:-80,panelOpacity:12}).panelOpacity===60,"Opacity not bounded");
+        regressionAssert(normalizedThemeBackground({source:"collage",calendarOpacity:12}).calendarOpacity===55 && normalizedThemeBackground({calendarOpacity:999}).calendarOpacity===100,"Calendar opacity not bounded");
         regressionAssert(JSON.stringify(categoryPaletteRoleColors())===roleBefore,"Wallpaper changed category colors");
         const again=JSON.parse(JSON.stringify(ds));
         regressionAssert(again.settings.appearance.themeWallpapers.rose.blur===12,"Background settings missing from JSON backup");
