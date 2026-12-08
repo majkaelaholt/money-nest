@@ -1,3 +1,25 @@
+## v2-346 — Save an independent category palette to an app theme
+
+- **Settings → Appearance → Transaction category palette**: while **Independent** is selected, use **Save palette to [selected theme] theme** to copy the eight currently previewed category-role colors and role labels into the selected app preset. This works even when hue-slider previews have not been saved separately; it also saves that preview into the Independent working palette.
+- Switching to **Follow app theme** then displays the selected theme's saved category colors; switching app themes automatically uses each one's own previously saved role colors and labels. Existing **Save category colors** in Follow mode continues to save directly to that theme.
+- Existing per-theme app/background/text colors, Independent working colors, manually overridden category colors, and personalized reset defaults are preserved. Confirmation appears before replacing a theme's previously customized role colors. Saves are included in normal JSON/cloud backups; data schema remains **230**, with no new Supabase tables or transaction changes.
+- GitHub deployment: `app.js` and `index.html` required; `README.md` and `CODEX.md` optional. `styles.css` and icons unchanged.
+- Verified 47/47 existing-and-new synthetic regression checks, an independent category-to-theme browser interaction test at desktop and phone widths, and a saved-backup startup test loading 1,017 real transactions plus a Moving scenario. JavaScript and ZIP checks passed.
+
+## v2-345 — Live rainbow hue controls for app and category colors
+
+- Replaced the category global +/- degrees shift with a rainbow color-family slider. Dragging immediately rotates and previews all eight category-role colors, maintaining each original role's saturation/lightness; the anchor is Light 1. Changes persist only after **Save category colors**.
+- Added the same live rainbow family slider to **App theme**, anchored to App accent, plus individual hue-only sliders for all nine app colors. Their swatches update while dragging; the app's backgrounds, panels, text, and accents retain their individual saturation/lightness values. **Save app colors** persists the preview.
+- The rainbow tracks and plain-language color names replace degree-only UI, on desktop and mobile. Existing presets, reset defaults, independent category mode, and individual custom category overrides remain intact. No schema, financial, or Supabase changes.
+
+## v2-344 — Reset app preset clears stale “Adjusted” badge
+
+- Fixed **Settings → Appearance → App theme** showing **Adjusted** on Pink & purple (and other built-in presets) even after choosing **Reset app preset**. Earlier builds showed that badge whenever any palette-override object remained, including overrides intentionally retained for transaction-category role colors.
+- The badge now compares the nine actual **app-theme colors** with that preset's effective reset baseline (built-in or a saved **Set current as reset default**). Category role colors and independent palettes are ignored when deciding whether the *app theme* is adjusted; genuine app changes still show the badge.
+- Reset continues preserving customized transaction/category colors, and existing saved preset overrides are compatible without a data migration. No changes to financial records, recurring bills, Planning Mode, Supabase, or schema **230**.
+- Validated **45/45** synthetic regression checks plus reset-button browser tests on desktop (1280px) and iPhone (390px), booting from the November 11 saved backup (1,017 transactions and one Moving scenario). No script errors or horizontal overflow.
+- GitHub deployment required: `app.js`, `index.html`; optional documentation: `README.md`, `CODEX.md`. `styles.css`, icons and all other assets unchanged.
+
 ## v2-343 — Independent transaction category colors and hue-preserving adjustments
 
 - Settings → Appearance now separates the **App theme** colors (panels, background, accents and text) from the **Transaction category palette** colors. By default, categories still **Follow app theme**, preserving old backups and behavior. Selecting **Independent** copies current category role colors once into `settings.appearance.categoryPalette`, keeping them stable when app themes change. Switch back to Follow to restore original theme-linking without discarding the separate palette.
@@ -362,7 +384,7 @@ Money Nest is a custom static GitHub Pages app for personal budgeting, debts, bi
 
 ## Current expected version
 
-Latest known version: `money-nest-v2-343`
+Latest known version: `money-nest-v2-346`
 
 ### v2-315 Settings + shared controls/forms CSS consolidation guardrails
 
@@ -819,7 +841,7 @@ Example README note:
 ### v2-200
 - Banking is excluded from budgeting. Savings transfers net contributions by direction.
 
-- Current version: money-nest-v2-343. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
+- Current version: money-nest-v2-346. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
 
 
 ### v2-205

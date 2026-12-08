@@ -1,5 +1,5 @@
 const STORAGE_KEY = "moneyNest.v2.113";
-const APP_VERSION = "2-343";
+const APP_VERSION = "2-346";
 const CURRENT_SCHEMA_VERSION = 230;
 const UI_PREFS_KEY = `${STORAGE_KEY}.uiPrefs`;
 
@@ -752,6 +752,26 @@ function paletteHueReplace(hex,hue){
   const [,s,l]=paletteHexToHsl(hex);
   return paletteHslToHex(Number(hue),s,l);
 }
+// v2-345: Rainbow hue names and hue-family previews use the same HSL math as
+// the saved color pickers. No palette data is changed until its Save action.
+function paletteHueName(hue){
+  const h=((Number(hue)%360)+360)%360;
+  if(h<12 || h>=349) return "Red";
+  if(h<38) return "Orange";
+  if(h<66) return "Yellow";
+  if(h<95) return "Lime";
+  if(h<154) return "Green";
+  if(h<185) return "Teal";
+  if(h<205) return "Cyan";
+  if(h<249) return "Blue";
+  if(h<274) return "Indigo";
+  if(h<306) return "Purple";
+  if(h<333) return "Pink";
+  return "Rose";
+}
+function paletteHueRotateGroup(colors,change){
+  return Object.fromEntries(Object.entries(colors||{}).map(([key,hex])=>[key,paletteHueRotate(hex,change)]));
+}
 function currentCategoryRoleLabels(){
   const a=data?.settings?.appearance||{};
   return categoryPaletteIsIndependent(a) ? (a.categoryPalette.labels||{}) : (a.paletteRoleLabels?.[a.paletteId]||{});
@@ -818,6 +838,15 @@ function paletteForId(id){
 function activePalette(){
   const a=data?.settings?.appearance||{};
   return paletteForId(a.paletteId||"custom");
+}
+// Only app-theme edits should put an "Adjusted" badge on an app preset.
+// An override may remain after Reset because its category role colors are intentionally
+// preserved. Compare the nine actual app colors to this preset's reset baseline instead.
+const APP_PALETTE_COLOR_KEYS=["bg","panel","panelSecondary","panel2","ink","muted","line","accent","accent2"];
+function appPaletteIsAdjusted(id){
+  if(id==="custom") return false;
+  const current=paletteSnapshot(paletteForId(id)), baseline=paletteResetDefaultForId(id);
+  return APP_PALETTE_COLOR_KEYS.some(key=>String(current.app[key]||"").toLowerCase()!==String(baseline.app[key]||"").toLowerCase());
 }
 function effectiveCategoryColor(c){
   if(!c) return "#8c6f4d";
@@ -897,27 +926,38 @@ function renderAppearanceSettings(){
     ["panelSecondary","Secondary panels","#f8efe2"],["panel2","Soft panels","#f1e3d0"],
     ["line","Borders","#dfd0bd"],["ink","Main text","#2e2a24"],["muted","Muted text","#766b5d"]
   ];
+  const appAccentHue=Math.round(paletteHexToHsl(p.app?.accent||"#8c6f4d")[0]);
+  const categoryAnchorHue=Math.round(paletteHexToHsl(roles.light1||"#8c6f4d")[0]);
+  paletteHuePreviewBases.app=null;
+  paletteHuePreviewBases.category=null;
   el.innerHTML=`<details class="appearance-editor-section app-palette-section" ${appEditorOpen?'open':''}>
     <summary><b>App theme</b><small>Backgrounds, panels, text and accents</small></summary>
     <p class="hint">These colors can change without affecting an independent transaction palette.</p>
-    <div class="palette-choice-grid">${choices.map(x=>{const preview=paletteForId(x.id);const app=preview?.app||{};return `<button type="button" class="palette-choice ${a.paletteId===x.id?'active':''}" onclick="selectMoneyNestPalette('${x.id}')"><span class="palette-swatches">${["bg","panel","panel2","accent","accent2","ink","muted","line"].map(r=>`<i style="background:${app[r]||'#ddd'}"></i>`).join('')}</span><b>${x.name}</b>${a.paletteOverrides?.[x.id]?'<small>Adjusted</small>':''}</button>`}).join('')}</div>
+    <div class="palette-choice-grid">${choices.map(x=>{const preview=paletteForId(x.id);const app=preview?.app||{};return `<button type="button" class="palette-choice ${a.paletteId===x.id?'active':''}" onclick="selectMoneyNestPalette('${x.id}')"><span class="palette-swatches">${["bg","panel","panel2","accent","accent2","ink","muted","line"].map(r=>`<i style="background:${app[r]||'#ddd'}"></i>`).join('')}</span><b>${x.name}</b>${appPaletteIsAdjusted(x.id)?'<small>Adjusted</small>':''}</button>`}).join('')}</div>
     <div class="palette-editor-head"><div><b>Adjust ${selectedName} app colors</b><small>Saved with this app preset and included in JSON/cloud backups.</small></div></div>
-    <div class="custom-palette-grid app-palette-grid">${appInputs.map(([key,name,defaultColor])=>`<label class="palette-app-editor"><span>${name}</span><input type="color" data-palette-app="${key}" value="${key==='panelSecondary'?paletteSecondaryPanelColor(p.app||{}):(p.app?.[key]||defaultColor)}" aria-label="${name}"></label>`).join('')}</div>
+    <div class="palette-global-hue"><label for="appHueFamily">Choose an app hue family <small>App accent is the rainbow reference; the other colors rotate together.</small></label>
+      <div class="palette-global-hue-track"><input id="appHueFamily" type="range" class="rainbow-hue-range" min="0" max="359" step="1" value="${appAccentHue}" aria-label="App color family, from red through the rainbow" oninput="previewPaletteHueFamily('app',this.value)"><output id="appHueFamilyLabel" for="appHueFamily">${paletteHueName(appAccentHue)}</output></div>
+      <div class="palette-live-swatches" id="appPalettePreview">${appInputs.map(([key,name,defaultColor])=>`<span data-app-preview="${key}" style="background:${key==='panelSecondary'?paletteSecondaryPanelColor(p.app||{}):(p.app?.[key]||defaultColor)}" title="${name}"></span>`).join('')}</div>
+      <p class="hint">Move the rainbow to preview all app colors at once. Relative brightness and saturation stay the same. Save app colors to keep the changes.</p>
+    </div>
+    <div class="custom-palette-grid app-palette-grid">${appInputs.map(([key,name,defaultColor])=>{const color=key==='panelSecondary'?paletteSecondaryPanelColor(p.app||{}):(p.app?.[key]||defaultColor),hue=Math.round(paletteHexToHsl(color)[0]);return `<label class="palette-app-editor"><span>${name}</span><input type="color" data-palette-app="${key}" value="${color}" aria-label="${name}" oninput="syncPaletteHuePicker('app','${key}')"><span class="palette-editor-hue"><span>Hue only</span><input type="range" class="rainbow-hue-range" min="0" max="359" step="1" value="${hue}" data-app-hue="${key}" aria-label="Hue for ${name}" oninput="changePaletteSingleHue('app','${key}',this.value)"><output data-app-hue-name="${key}">${paletteHueName(hue)}</output></span></label>`}).join('')}</div>
     <div class="inline-actions palette-actions"><button type="button" class="primary small" onclick="saveActiveMoneyNestPalette()">Save app colors</button><button type="button" class="ghost small" onclick="setActiveMoneyNestPaletteResetDefault()">Set current as reset default</button><button type="button" class="ghost small" onclick="resetActiveMoneyNestPalette()">Reset app preset</button>${a.paletteResetDefaults?.[a.paletteId]?`<button type="button" class="ghost small" onclick="useBuiltInMoneyNestPaletteResetDefault()">Use built-in reset default</button>`:""}</div>
   </details>
   <details class="appearance-editor-section category-palette-section" ${categoryEditorOpen?'open':''}>
     <summary><b>Transaction category palette</b><small>Independent hues with consistent light and dark roles</small></summary>
     <p class="hint">Keep the categories grouped by importance and purpose. Each color role is shared by its assigned categories, so their relative shades stay consistent.</p>
     <fieldset class="category-palette-mode"><legend>Category colors</legend>
-      <label><input type="radio" name="categoryPaletteMode" value="follow" ${!independent?'checked':''} onchange="changeCategoryPaletteMode('follow')"> Follow app theme (original behavior)</label>
-      <label><input type="radio" name="categoryPaletteMode" value="independent" ${independent?'checked':''} onchange="changeCategoryPaletteMode('independent')"> Independent — keep category colors when app theme changes</label>
+      <label><input type="radio" name="categoryPaletteMode" value="follow" ${!independent?'checked':''} onchange="changeCategoryPaletteMode('follow')"> Follow app theme — use saved category colors for each theme</label>
+      <label><input type="radio" name="categoryPaletteMode" value="independent" ${independent?'checked':''} onchange="changeCategoryPaletteMode('independent')"> Independent — keep the same category colors across all themes</label>
     </fieldset>
-    <div class="category-palette-tools"><p class="hint">Use the hue sliders to change blue to purple, pink, etc., <b>without changing how light or dark each role is</b>. Use the color swatches for full control.</p>
-      <div class="category-hue-shift"><label for="categoryHueShift">Shift all category hues</label><input id="categoryHueShift" type="range" min="-180" max="180" step="1" value="0" oninput="previewCategoryHueShift(this.value)" aria-label="Shift all category hues"><span id="categoryHueShiftValue">0°</span><button type="button" class="ghost small" onclick="applyCategoryHueShift()">Apply shift</button></div>
-    </div>
-    <div class="custom-palette-grid category-role-grid">${CATEGORY_PALETTE_ROLES.map(r=>{const color=roles[r]||'#8c6f4d';const hue=Math.round(paletteHexToHsl(color)[0]);return `<div class="category-palette-role"><div class="category-role-heading"><span class="palette-slot-title">${paletteRoleLabel(r)}</span><input type="color" data-category-role="${r}" value="${color}" aria-label="Full color for ${r}" oninput="syncCategoryRolePicker('${r}')"></div><input type="text" class="palette-role-name" data-category-label="${r}" value="${escapeAttr(labels[r]||DEFAULT_PALETTE_ROLE_LABELS[r]||r)}" aria-label="Category role label for ${r}"><label class="category-hue-control"><span>Hue only</span><input type="range" min="0" max="359" step="1" value="${hue}" data-category-hue="${r}" aria-label="Hue for ${r}" oninput="changeCategoryRoleHue('${r}',this.value)"></label></div>`}).join('')}</div>
-    <div class="inline-actions palette-actions"><button type="button" class="primary small" onclick="saveTransactionCategoryPalette()">Save category colors</button><button type="button" class="ghost small" onclick="resetTransactionCategoryPalette()">Reset category colors${independent?' to snapshot':''}</button></div>
-    <p class="hint">Categories with their own custom color override keep that color. Changing hues does not change category assignments, transaction data, or budgets.</p>
+    <div class="category-palette-tools"><div class="palette-global-hue"><label for="categoryHueFamily">Choose a category hue family <small>Light 1 (${escapeAttr(labels.light1||DEFAULT_PALETTE_ROLE_LABELS.light1)}) is the rainbow reference; every role shifts together.</small></label>
+      <div class="palette-global-hue-track"><input id="categoryHueFamily" type="range" class="rainbow-hue-range" min="0" max="359" step="1" value="${categoryAnchorHue}" aria-label="Category color family, from red through the rainbow" oninput="previewPaletteHueFamily('category',this.value)"><output id="categoryHueFamilyLabel" for="categoryHueFamily">${paletteHueName(categoryAnchorHue)}</output></div>
+      <div class="palette-live-swatches" id="categoryPalettePreview">${CATEGORY_PALETTE_ROLES.map(r=>`<span data-category-preview="${r}" style="background:${roles[r]||'#8c6f4d'}" title="${paletteRoleLabel(r)}"></span>`).join('')}</div>
+      <p class="hint">As you drag, all eight role colors update below. Their existing light-to-dark shades and relative hues remain unchanged. Save category colors when you're happy.</p>
+    </div></div>
+    <div class="custom-palette-grid category-role-grid">${CATEGORY_PALETTE_ROLES.map(r=>{const color=roles[r]||'#8c6f4d';const hue=Math.round(paletteHexToHsl(color)[0]);return `<div class="category-palette-role"><div class="category-role-heading"><span class="palette-slot-title">${paletteRoleLabel(r)}</span><input type="color" data-category-role="${r}" value="${color}" aria-label="Full color for ${r}" oninput="syncCategoryRolePicker('${r}')"></div><input type="text" class="palette-role-name" data-category-label="${r}" value="${escapeAttr(labels[r]||DEFAULT_PALETTE_ROLE_LABELS[r]||r)}" aria-label="Category role label for ${r}"><label class="category-hue-control"><span>Hue only</span><input type="range" class="rainbow-hue-range" min="0" max="359" step="1" value="${hue}" data-category-hue="${r}" aria-label="Hue for ${r}" oninput="changePaletteSingleHue('category','${r}',this.value)"><output data-category-hue-name="${r}">${paletteHueName(hue)}</output></label></div>`}).join('')}</div>
+    <div class="inline-actions palette-actions"><button type="button" class="primary small" onclick="saveTransactionCategoryPalette()">Save category colors</button>${independent?`<button type="button" class="ghost small" onclick="saveIndependentCategoryPaletteToTheme()">Save palette to ${escapeAttr(selectedName)} theme</button>`:''}<button type="button" class="ghost small" onclick="resetTransactionCategoryPalette()">Reset category colors${independent?' to snapshot':''}</button></div>
+    <p class="hint">${independent?`Save palette to ${escapeAttr(selectedName)} theme copies the colors and role labels currently shown (even unsaved slider changes) to that theme, while keeping your Independent palette. Switch to Follow app theme to use each theme's saved category colors automatically.`:`Category colors and role names you save here belong to ${escapeAttr(selectedName)}. Switching themes loads that theme's own saved category colors.`} Individual category color overrides always stay intact.</p>
   </details>`;
 }
 window.changeCategoryPaletteMode=mode=>{
@@ -930,43 +970,112 @@ window.changeCategoryPaletteMode=mode=>{
   }else if(a.categoryPalette) a.categoryPalette.mode="follow";
   applyMoneyNestPalette();saveData();renderAppearanceSettings();
 };
-window.changeCategoryRoleHue=(role,hue)=>{
-  const input=document.querySelector(`[data-category-role="${role}"]`);
-  if(input)input.value=paletteHueReplace(input.value,hue);
-};
-window.syncCategoryRolePicker=role=>{
-  const input=document.querySelector(`[data-category-role="${role}"]`);
-  const slider=document.querySelector(`[data-category-hue="${role}"]`);
-  if(input&&slider)slider.value=Math.round(paletteHexToHsl(input.value)[0]);
-};
-window.previewCategoryHueShift=degrees=>{
-  const label=document.getElementById('categoryHueShiftValue');
-  if(label)label.textContent=`${Number(degrees)>0?'+':''}${Number(degrees)||0}°`;
-};
-window.applyCategoryHueShift=()=>{
-  const amount=Number(document.getElementById('categoryHueShift')?.value)||0;
-  document.querySelectorAll('[data-category-role]').forEach(input=>{
-    input.value=paletteHueRotate(input.value,amount);
-    syncCategoryRolePicker(input.dataset.categoryRole);
+// Hue family sliders rotate all input colors from one *fixed* snapshot while
+// dragging, avoiding cumulative drift and making back-and-forth reversible.
+const paletteHuePreviewBases={app:null,category:null};
+function paletteInputInfo(scope){
+  return scope==="app"
+    ? {selector:"[data-palette-app]",key:"paletteApp",hueSelector:"data-app-hue",nameSelector:"data-app-hue-name",anchor:"accent",slider:"appHueFamily",label:"appHueFamilyLabel",preview:"app"}
+    : {selector:"[data-category-role]",key:"categoryRole",hueSelector:"data-category-hue",nameSelector:"data-category-hue-name",anchor:"light1",slider:"categoryHueFamily",label:"categoryHueFamilyLabel",preview:"category"};
+}
+function paletteEditableColors(scope){
+  const info=paletteInputInfo(scope);
+  return Object.fromEntries(Array.from(document.querySelectorAll(info.selector)).map(input=>[input.dataset[info.key],input.value]));
+}
+function updatePaletteLiveSwatches(scope){
+  const info=paletteInputInfo(scope), colors=paletteEditableColors(scope);
+  Object.entries(colors).forEach(([key,color])=>{
+    const swatch=document.querySelector(`[data-${info.preview}-preview="${key}"]`);
+    if(swatch)swatch.style.backgroundColor=color;
+    const slider=document.querySelector(`[${info.hueSelector}="${key}"]`);
+    const h=Math.round(paletteHexToHsl(color)[0]);
+    if(slider)slider.value=h;
+    const name=document.querySelector(`[${info.nameSelector}="${key}"]`);
+    if(name)name.textContent=paletteHueName(h);
   });
-  const slider=document.getElementById('categoryHueShift');if(slider)slider.value=0;
-  previewCategoryHueShift(0);
+}
+function updatePaletteFamilyPosition(scope){
+  const info=paletteInputInfo(scope);
+  const anchor=document.querySelector(`${info.selector}[data-${scope==="app"?"palette-app":"category-role"}="${info.anchor}"]`);
+  if(!anchor)return;
+  const h=Math.round(paletteHexToHsl(anchor.value)[0]);
+  const slider=document.getElementById(info.slider),label=document.getElementById(info.label);
+  if(slider)slider.value=h;
+  if(label)label.textContent=paletteHueName(h);
+}
+window.previewPaletteHueFamily=(scope,hue)=>{
+  const info=paletteInputInfo(scope);
+  if(!paletteHuePreviewBases[scope]){
+    const colors=paletteEditableColors(scope);
+    paletteHuePreviewBases[scope]={colors,anchorHue:paletteHexToHsl(colors[info.anchor]||"#8c6f4d")[0]};
+  }
+  const base=paletteHuePreviewBases[scope];
+  const rotated=paletteHueRotateGroup(base.colors,Number(hue)-base.anchorHue);
+  document.querySelectorAll(info.selector).forEach(input=>{
+    const color=rotated[input.dataset[info.key]];
+    if(color)input.value=color;
+  });
+  updatePaletteLiveSwatches(scope);
+  const label=document.getElementById(info.label);
+  if(label)label.textContent=paletteHueName(hue);
 };
+window.changePaletteSingleHue=(scope,key,hue)=>{
+  const info=paletteInputInfo(scope),input=document.querySelector(`${info.selector}[data-${scope==="app"?"palette-app":"category-role"}="${key}"]`);
+  if(!input)return;
+  input.value=paletteHueReplace(input.value,hue);
+  paletteHuePreviewBases[scope]=null;
+  updatePaletteLiveSwatches(scope);
+  updatePaletteFamilyPosition(scope);
+};
+window.syncPaletteHuePicker=(scope,key)=>{
+  paletteHuePreviewBases[scope]=null;
+  updatePaletteLiveSwatches(scope);
+  updatePaletteFamilyPosition(scope);
+};
+window.syncCategoryRolePicker=role=>window.syncPaletteHuePicker("category",role);
+window.changeCategoryRoleHue=(role,hue)=>window.changePaletteSingleHue("category",role,hue);
+function readCategoryPaletteEditorState(){
+  const roles={},labels={};
+  document.querySelectorAll('[data-category-role]').forEach(i=>{if(CATEGORY_PALETTE_ROLES.includes(i.dataset.categoryRole)) roles[i.dataset.categoryRole]=i.value;});
+  document.querySelectorAll('[data-category-label]').forEach(i=>{if(CATEGORY_PALETTE_ROLES.includes(i.dataset.categoryLabel)) labels[i.dataset.categoryLabel]=i.value.trim()||DEFAULT_PALETTE_ROLE_LABELS[i.dataset.categoryLabel];});
+  return {roles,labels};
+}
+// Follow mode already saves role colors under each app preset. This helper also
+// lets someone copy their separate Independent working palette to one preset,
+// without modifying that preset's app/background/text colors.
+function storeCategoryPaletteOnSelectedTheme(roles,labels){
+  const a=data.settings.appearance, id=a.paletteId;
+  const p=paletteSnapshot(activePalette(),activePalette().name);
+  p.roles={...p.roles,...roles};
+  if(id==="custom")a.customPalette=p;
+  else {a.paletteOverrides ||= {}; a.paletteOverrides[id]=p;}
+  a.paletteRoleLabels ||= {};
+  a.paletteRoleLabels[id]={...(a.paletteRoleLabels[id]||{}),...labels};
+}
 window.saveTransactionCategoryPalette=()=>{
   const a=data.settings.appearance;normalizePaletteSettings(data);
-  const roles={},labels={};
-  document.querySelectorAll('[data-category-role]').forEach(i=>roles[i.dataset.categoryRole]=i.value);
-  document.querySelectorAll('[data-category-label]').forEach(i=>labels[i.dataset.categoryLabel]=i.value.trim()||DEFAULT_PALETTE_ROLE_LABELS[i.dataset.categoryLabel]);
+  const {roles,labels}=readCategoryPaletteEditorState();
   if(categoryPaletteIsIndependent(a)){
     a.categoryPalette.roles={...a.categoryPalette.roles,...roles};
-    a.categoryPalette.labels=labels;
-  }else{
-    const p=paletteSnapshot(activePalette(),activePalette().name);
-    p.roles={...p.roles,...roles};
-    if(a.paletteId==="custom")a.customPalette=p;
-    else a.paletteOverrides[a.paletteId]=p;
-    a.paletteRoleLabels ||= {};a.paletteRoleLabels[a.paletteId]=labels;
-  }
+    a.categoryPalette.labels={...(a.categoryPalette.labels||{}),...labels};
+  }else storeCategoryPaletteOnSelectedTheme(roles,labels);
+  applyMoneyNestPalette();saveData();renderAppearanceSettings();
+};
+window.saveIndependentCategoryPaletteToTheme=()=>{
+  const a=data.settings.appearance;normalizePaletteSettings(data);
+  if(!categoryPaletteIsIndependent(a))return;
+  const {roles,labels}=readCategoryPaletteEditorState();
+  const id=a.paletteId, previous=activePalette().roles;
+  const themeHasSavedRoles=id==="custom"
+    ? CATEGORY_PALETTE_ROLES.some(role=>previous[role]!==MONEY_NEST_PALETTES.legacy.roles[role])
+    : CATEGORY_PALETTE_ROLES.some(role=>previous[role]!==MONEY_NEST_PALETTES[id]?.roles?.[role]);
+  const wouldReplace=CATEGORY_PALETTE_ROLES.some(role=>roles[role] && roles[role]!==previous[role]);
+  if(themeHasSavedRoles && wouldReplace && !confirm(`Replace the category colors saved for ${id==="custom"?"Custom":MONEY_NEST_PALETTES[id]?.name||id}? Its app/background/text colors and your independent category palette will be preserved.`))return;
+  // Capture current preview colors as the Independent working palette too,
+  // so the hue slider edits stay available on return from Follow mode.
+  a.categoryPalette.roles={...a.categoryPalette.roles,...roles};
+  a.categoryPalette.labels={...(a.categoryPalette.labels||{}),...labels};
+  storeCategoryPaletteOnSelectedTheme(roles,labels);
   applyMoneyNestPalette();saveData();renderAppearanceSettings();
 };
 window.resetTransactionCategoryPalette=()=>{
@@ -14482,6 +14591,78 @@ function runMoneyNestRegressionTests(options={}){
   };
 
   try{
+    results.push(regressionResult("App theme Adjusted label compares colors with reset baseline",()=>{
+      const ds=regressionDataset();
+      ds.settings.appearance={paletteId:"rose",paletteOverrides:{},paletteResetDefaults:{}};
+      setSynthetic(ds,false);
+      normalizePaletteSettings(ds);
+      const a=ds.settings.appearance, base=MONEY_NEST_PALETTES.rose;
+      regressionAssert(!appPaletteIsAdjusted("rose"),"Untouched built-in preset is labeled Adjusted");
+      a.paletteOverrides.rose=paletteSnapshot({...base,roles:{...base.roles,light1:"#223344"}},base.name);
+      regressionAssert(!appPaletteIsAdjusted("rose"),"Category-only override is labeled app Adjusted");
+      a.paletteOverrides.rose.app.bg="#eedddd";
+      regressionAssert(appPaletteIsAdjusted("rose"),"Changed app background was not labeled Adjusted");
+      // Reset app colors while deliberately keeping customized category roles.
+      a.paletteOverrides.rose=paletteSnapshot({...a.paletteOverrides.rose,app:{...paletteResetDefaultForId("rose").app}},base.name);
+      regressionAssert(!appPaletteIsAdjusted("rose"),"Reset app preset is still labeled Adjusted");
+      regressionAssert(a.paletteOverrides.rose.roles.light1==="#223344","App reset lost category colors");
+      // An explicitly saved reset default is also a reset target, even if it differs from built-in.
+      a.paletteResetDefaults.rose=paletteSnapshot({...base,app:{...base.app,bg:"#ffdeee"}},base.name);
+      a.paletteOverrides.rose.app.bg="#ffdeee";
+      regressionAssert(!appPaletteIsAdjusted("rose"),"User-saved reset baseline is labeled Adjusted");
+      a.paletteOverrides.rose.app.bg="#ffeefe";
+      regressionAssert(appPaletteIsAdjusted("rose"),"Deviations from user-saved reset baseline are not labeled Adjusted");
+      return "Only app color differences from reset baseline show Adjusted, not preserved category roles";
+    }));
+
+    results.push(regressionResult("Rainbow palette hue family changes preview shades without mutation",()=>{
+      const app={bg:"#fff1f7",panel:"#fff9fc",panel2:"#f5dceb",accent:"#a84f7e",ink:"#3b2534"};
+      const categories={light1:"#2932ae",light2:"#6584e2",dark1:"#8fa7cf"};
+      const appBefore=JSON.stringify(app),categoryBefore=JSON.stringify(categories);
+      const change=75;
+      const movedApp=paletteHueRotateGroup(app,change),movedRoles=paletteHueRotateGroup(categories,change);
+      Object.entries(app).forEach(([key,color])=>{
+        regressionApprox(paletteHexToHsl(movedApp[key])[2],paletteHexToHsl(color)[2],.3,`App ${key} lightness changed`);
+        regressionApprox(paletteHexToHsl(movedApp[key])[1],paletteHexToHsl(color)[1],1,`App ${key} saturation changed`);
+      });
+      Object.entries(categories).forEach(([key,color])=>{
+        regressionApprox(paletteHexToHsl(movedRoles[key])[2],paletteHexToHsl(color)[2],.3,`Category ${key} lightness changed`);
+        regressionApprox(paletteHexToHsl(movedRoles[key])[1],paletteHexToHsl(color)[1],1,`Category ${key} saturation changed`);
+      });
+      regressionAssert(paletteHueRotateGroup(app,0).accent===app.accent,"Zero hue rotation changed the app palette");
+      regressionAssert(paletteHueRotateGroup(categories,0).light1===categories.light1,"Zero hue rotation changed category palette");
+      regressionAssert(paletteHueName(285)==="Purple" && paletteHueName(225)==="Blue","Rainbow labels incorrect");
+      regressionAssert(JSON.stringify(app)===appBefore && JSON.stringify(categories)===categoryBefore,"Hue preview mutated the saved source colors");
+      return "Whole-theme rainbow rotation preserves all role shades and remains a preview until saved";
+    }));
+    results.push(regressionResult("Independent category palette can be saved to one theme",()=>{
+      const ds=regressionDataset();
+      ds.settings.appearance={paletteId:"rose",paletteOverrides:{},paletteResetDefaults:{},paletteRoleLabels:{}};
+      ds.categories=[{id:"core",name:"Core",paletteRole:"light1",color:"#223344"},{id:"custom",name:"Personal",paletteRole:"light1",color:"#abcdef",customColor:"#abcdef",customColorOverride:true}];
+      setSynthetic(ds,false);normalizePaletteSettings(ds);
+      const a=ds.settings.appearance,base=paletteSnapshot(MONEY_NEST_PALETTES.rose),appBefore=JSON.stringify(activePalette().app);
+      const purpleRole="#7642ad",greenBefore=MONEY_NEST_PALETTES.green.roles.light1;
+      a.categoryPalette={mode:"independent",roles:{...base.roles,light1:purpleRole},labels:{light1:"Critical bills"},resetRoles:{...base.roles}};
+      const independentBefore=JSON.stringify(a.categoryPalette);
+      storeCategoryPaletteOnSelectedTheme(a.categoryPalette.roles,a.categoryPalette.labels);
+      regressionAssert(a.paletteOverrides.rose.roles.light1===purpleRole,"Category role was not copied to the selected theme");
+      regressionAssert(a.paletteRoleLabels.rose.light1==="Critical bills","Role label was not copied to the theme");
+      regressionAssert(JSON.stringify(activePalette().app)===appBefore,"Theme app colors changed during category copy");
+      regressionAssert(JSON.stringify(a.categoryPalette)===independentBefore,"Independent palette was changed during copy");
+      regressionAssert(ds.categories[1].customColor==="#abcdef","Per-category color override changed");
+      a.categoryPalette.mode="follow";
+      regressionAssert(effectiveCategoryColor(ds.categories[0])===purpleRole,"Follow did not load selected theme's saved colors");
+      a.paletteId="green";
+      regressionAssert(effectiveCategoryColor(ds.categories[0])===greenBefore,"Another theme inherited the copied role colors");
+      a.paletteId="rose";
+      regressionAssert(effectiveCategoryColor(ds.categories[0])===purpleRole,"Saved theme role colors were lost on switching back");
+      a.categoryPalette.mode="independent";
+      regressionAssert(effectiveCategoryColor(ds.categories[0])===purpleRole,"Returning to Independent changed the saved palette");
+      const roundTrip=normalizeData(JSON.parse(JSON.stringify(ds)));
+      regressionAssert(roundTrip.settings.appearance.paletteOverrides.rose.roles.light1===purpleRole,"Theme role colors failed a JSON round-trip");
+      regressionAssert(roundTrip.settings.appearance.categoryPalette.mode==="independent","Independent setting failed a JSON round-trip");
+      return "Theme-specific role colors/labels persist; Follow switches palettes while Independent, app colors, and category overrides stay safe";
+    }));
     results.push(regressionResult("Category palette decouples theme and hue preserves role shades",()=>{
       const ds=regressionDataset();
       ds.settings.appearance={paletteId:"custom",customPalette:paletteSnapshot(MONEY_NEST_PALETTES.legacy,"Custom")};
@@ -15813,3 +15994,7 @@ const RECURRING_REPAIR_231_KEY = `${STORAGE_KEY}.recurringRepair231`;
 // v2-332: New Planning scenarios live-mirror real transactions and opening balances while respecting persistent plan-only edits, exclusions, and recurring future deletions. Existing snapshots remain static.
 
 // v2-343: App theme and transaction category palette are independent when opted in; hue-only edits preserve role lightness/saturation.
+
+// v2-344: App theme preset 'Adjusted' badge checks app colors against effective reset baseline; preserved transaction role overrides do not trigger it.
+// v2-345: Rainbow hue-family sliders preview all app/category swatches live; individual hue sliders preserve saturation/lightness while independent category palettes stay separate.
+// v2-346: Save Independent category role colors and labels to the selected app preset, then Follow app theme to use each preset's own saved category palette.
