@@ -1,3 +1,10 @@
+## v2-343 — Independent transaction category colors and hue-preserving adjustments
+
+- Settings → Appearance now separates the **App theme** colors (panels, background, accents and text) from the **Transaction category palette** colors. By default, categories still **Follow app theme**, preserving old backups and behavior. Selecting **Independent** copies current category role colors once into `settings.appearance.categoryPalette`, keeping them stable when app themes change. Switch back to Follow to restore original theme-linking without discarding the separate palette.
+- Eight existing category role assignments and editable role names remain. Each role has an exact color swatch and a **Hue only** slider, plus a global **Shift all category hues** control; hue changes preserve saturation and lightness of each role, keeping dark and light categories visually distinct. Changes take effect on **Save category colors**; custom per-category overrides are left untouched. Independent palette has a snapshot-reset button.
+- Existing app preset color selection, saved app reset baselines (app reset now leaves category role colors intact), category overrides, JSON/local storage/cloud backups and Planning behavior remain compatible; only optional appearance metadata is added. Schema stays **230**; transaction, budget, balance, recurrence and Supabase logic is untouched. One new synthetic regression check verifies decoupling, HSL preservation, custom overrides, and JSON normalization (44 checks total).
+- Deploy required `app.js`, `styles.css`, `index.html`; optional docs `README.md`, `CODEX.md`. Icons and other assets unchanged.
+
 ## v2-342 — Card spending drill-down and Search account labels
 
 - In **Search Money Nest**, transactions with `debtAccountId` (card purchases) now show the actual debt/card name instead of **Unknown account** when the checking `accountId` is blank. Search text also matches the card name/owner. Genuine missing account references remain labeled as unknown; no data rows are rewritten.
@@ -795,7 +802,7 @@ Maintenance follow-up: Recent Changes is now capped by bytes instead of only ite
 
 Money Nest is a personal budgeting, debt, and cashflow planning app built for paycheck-to-paycheck money management.
 
-Current version: `money-nest-v2-342`
+Current version: `money-nest-v2-343`
 
 ## Important Notes
 

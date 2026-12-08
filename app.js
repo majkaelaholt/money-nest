@@ -1,5 +1,5 @@
 const STORAGE_KEY = "moneyNest.v2.113";
-const APP_VERSION = "2-342";
+const APP_VERSION = "2-343";
 const CURRENT_SCHEMA_VERSION = 230;
 const UI_PREFS_KEY = `${STORAGE_KEY}.uiPrefs`;
 
@@ -706,6 +706,56 @@ function paletteSecondaryPanelColor(app={}){
   return app.panelSecondary || blendPaletteHex(app.panel||MONEY_NEST_PALETTES.legacy.app.panel,app.panel2||MONEY_NEST_PALETTES.legacy.app.panel2,.5);
 }
 const CATEGORY_PALETTE_ROLES=["light1","light2","medium1","medium2","dark1","dark2","accent1","accent2"];
+// v2-343: A separately saved category palette can keep the eight existing
+// semantic role colors independent of the app's background/panel/theme colors.
+// Hue edits change only H in HSL, preserving each role's saturation/lightness.
+function normalizedCategoryPalette(a={}){
+  const saved=a.categoryPalette;
+  return saved && saved.mode==="independent" && saved.roles && typeof saved.roles==="object" ? saved : null;
+}
+function categoryPaletteIsIndependent(a=data?.settings?.appearance||{}){
+  return !!normalizedCategoryPalette(a);
+}
+function categoryPaletteRoleColors(){
+  const a=data?.settings?.appearance||{};
+  return categoryPaletteIsIndependent(a) ? a.categoryPalette.roles : (activePalette()?.roles||MONEY_NEST_PALETTES.legacy.roles);
+}
+function paletteHexToHsl(hex){
+  const m=String(hex||"").match(/^#([0-9a-f]{6})$/i);
+  if(!m) return [0,0,50];
+  const n=parseInt(m[1],16), rgb=[(n>>16&255)/255,(n>>8&255)/255,(n&255)/255];
+  const max=Math.max(...rgb),min=Math.min(...rgb),d=max-min;
+  let h=0,s=0,l=(max+min)/2;
+  if(d){
+    s=d/(1-Math.abs(2*l-1));
+    switch(max){
+      case rgb[0]:h=((rgb[1]-rgb[2])/d)%6;break;
+      case rgb[1]:h=(rgb[2]-rgb[0])/d+2;break;
+      default:h=(rgb[0]-rgb[1])/d+4;
+    }
+    h=(h*60+360)%360;
+  }
+  return [h,s*100,l*100];
+}
+function paletteHslToHex(h,s,l){
+  const hue=((Number(h)%360)+360)%360, sat=Math.max(0,Math.min(100,Number(s)))/100,
+    light=Math.max(0,Math.min(100,Number(l)))/100;
+  const chroma=(1-Math.abs(2*light-1))*sat, x=chroma*(1-Math.abs((hue/60)%2-1)), m=light-chroma/2;
+  const [r,g,b]=hue<60?[chroma,x,0]:hue<120?[x,chroma,0]:hue<180?[0,chroma,x]:hue<240?[0,x,chroma]:hue<300?[x,0,chroma]:[chroma,0,x];
+  return `#${[r,g,b].map(v=>Math.round((v+m)*255).toString(16).padStart(2,"0")).join("")}`;
+}
+function paletteHueRotate(hex,degrees){
+  const [h,s,l]=paletteHexToHsl(hex);
+  return paletteHslToHex(h+Number(degrees||0),s,l);
+}
+function paletteHueReplace(hex,hue){
+  const [,s,l]=paletteHexToHsl(hex);
+  return paletteHslToHex(Number(hue),s,l);
+}
+function currentCategoryRoleLabels(){
+  const a=data?.settings?.appearance||{};
+  return categoryPaletteIsIndependent(a) ? (a.categoryPalette.labels||{}) : (a.paletteRoleLabels?.[a.paletteId]||{});
+}
 function defaultCategoryPaletteRole(category={}){
   const id=String(category.id||"").toLowerCase();
   const light1=["rent","utilities","phone","insurance","subscription","household","medical","loan-payment","credit-card-payment"];
@@ -773,8 +823,8 @@ function effectiveCategoryColor(c){
   if(!c) return "#8c6f4d";
   if(c.customColorOverride && c.customColor) return c.customColor;
   const a=data?.settings?.appearance||{};
-  if((a.paletteId||"legacy")==="legacy" && !a.paletteOverrides?.legacy) return c.legacyColor||c.color||"#8c6f4d";
-  return activePalette()?.roles?.[c.paletteRole] || c.legacyColor || c.color || "#8c6f4d";
+  if(!categoryPaletteIsIndependent(a) && (a.paletteId||"legacy")==="legacy" && !a.paletteOverrides?.legacy) return c.legacyColor||c.color||"#8c6f4d";
+  return categoryPaletteRoleColors()[c.paletteRole] || c.legacyColor || c.color || "#8c6f4d";
 }
 function syncPaletteCategoryColors(){(data.categories||[]).forEach(c=>{c.color=effectiveCategoryColor(c);});}
 function applyMoneyNestPalette(){
@@ -789,7 +839,7 @@ function applyMoneyNestPalette(){
 }
 const DEFAULT_PALETTE_ROLE_LABELS={light1:"Bills",light2:"Essentials",medium1:"Everyday 1",medium2:"Everyday 2",dark1:"Flexible spending",dark2:"Flexible 2",accent1:"Accent 1",accent2:"Accent 2"};
 function paletteRoleLabel(role,paletteId=data?.settings?.appearance?.paletteId){
-  const labels=data?.settings?.appearance?.paletteRoleLabels?.[paletteId]||{};
+  const labels=currentCategoryRoleLabels();
   const name=labels[role]||DEFAULT_PALETTE_ROLE_LABELS[role]||role;
   const slot=({light1:"Light 1",light2:"Light 2",medium1:"Medium 1",medium2:"Medium 2",dark1:"Dark 1",dark2:"Dark 2",accent1:"Accent 1",accent2:"Accent 2"})[role]||role;
   return `${slot} • ${name}`;
@@ -819,17 +869,13 @@ function paletteResetDefaultForId(id){
 }
 function readActivePaletteEditor(){
   const a=data.settings.appearance;
-  const edited={name:a.paletteId==="custom"?"Custom":(MONEY_NEST_PALETTES[a.paletteId]?.name||"Adjusted"),roles:{},app:{}};
-  document.querySelectorAll('[data-palette-role]').forEach(i=>edited.roles[i.dataset.paletteRole]=i.value);
+  const edited={name:a.paletteId==="custom"?"Custom":(MONEY_NEST_PALETTES[a.paletteId]?.name||"Adjusted"),roles:{...activePalette().roles},app:{}};
   document.querySelectorAll('[data-palette-app]').forEach(i=>edited.app[i.dataset.paletteApp]=i.value);
-  const labels={};
-  document.querySelectorAll('[data-palette-label]').forEach(i=>labels[i.dataset.paletteLabel]=i.value.trim()||DEFAULT_PALETTE_ROLE_LABELS[i.dataset.paletteLabel]);
-  return {edited:paletteSnapshot(edited,edited.name),labels};
+  return {edited:paletteSnapshot(edited,edited.name)};
 }
 function saveActivePaletteEditorState(){
   const a=data.settings.appearance; normalizePaletteSettings(data);
-  const {edited,labels}=readActivePaletteEditor();
-  a.paletteRoleLabels ||= {}; a.paletteRoleLabels[a.paletteId]=labels;
+  const {edited}=readActivePaletteEditor();
   if(a.paletteId==="custom") a.customPalette=edited;
   else a.paletteOverrides[a.paletteId]=edited;
   return edited;
@@ -837,16 +883,104 @@ function saveActivePaletteEditorState(){
 
 function renderAppearanceSettings(){
   const el=document.getElementById("appearancePalettePanel"); if(!el)return;
-  normalizePaletteSettings(data); const a=data.settings.appearance, p=activePalette();
+  normalizePaletteSettings(data);
+  const a=data.settings.appearance, p=activePalette(), roles=categoryPaletteRoleColors();
+  const independent=categoryPaletteIsIndependent(a);
+  const labels=currentCategoryRoleLabels();
   const choices=[{id:"custom",name:"Custom"},...Object.entries(MONEY_NEST_PALETTES).filter(([id])=>id!=="legacy").map(([id,x])=>({id,name:x.name}))];
   const selectedName=a.paletteId==="custom"?"Custom":(MONEY_NEST_PALETTES[a.paletteId]?.name||"Custom");
-  el.innerHTML=`<div class="palette-choice-grid">${choices.map(x=>{const preview=paletteForId(x.id);return `<button type="button" class="palette-choice ${a.paletteId===x.id?'active':''}" onclick="selectMoneyNestPalette('${x.id}')"><span class="palette-swatches">${CATEGORY_PALETTE_ROLES.map(r=>`<i style="background:${preview?.roles?.[r]||'#ddd'}"></i>`).join('')}</span><b>${x.name}</b>${a.paletteOverrides?.[x.id]?'<small>Adjusted</small>':''}</button>`}).join('')}</div>
-  <p class="hint">Each preset uses a broader family of coordinated colors, while category roles preserve the difference between bills, essentials, flexible spending, and accents.</p>
-  <div class="palette-editor-head"><div><b>Adjust ${selectedName}</b><small>Changes are saved with this preset and included in JSON/cloud backups.</small></div></div>
-  <div class="custom-palette-grid">${CATEGORY_PALETTE_ROLES.map(r=>`<label class="palette-role-editor"><span class="palette-slot-title">${paletteRoleLabel(r)}</span><input type="text" class="palette-role-name" data-palette-label="${r}" value="${escapeAttr(a.paletteRoleLabels?.[a.paletteId]?.[r]||DEFAULT_PALETTE_ROLE_LABELS[r]||r)}" aria-label="Label for ${r}"><input type="color" data-palette-role="${r}" value="${p.roles?.[r]||'#8c6f4d'}" aria-label="Color for ${r}"></label>`).join('')}<label class="palette-app-editor"><span>App accent</span><input type="color" data-palette-app="accent" value="${p.app?.accent||'#8c6f4d'}"></label><label class="palette-app-editor"><span>Secondary accent</span><input type="color" data-palette-app="accent2" value="${p.app?.accent2||'#b7835a'}"></label><label class="palette-app-editor"><span>App background</span><input type="color" data-palette-app="bg" value="${p.app?.bg||'#f5efe6'}"></label><label class="palette-app-editor"><span>Main panels</span><input type="color" data-palette-app="panel" value="${p.app?.panel||'#fffaf3'}"></label><label class="palette-app-editor"><span>Secondary panels</span><input type="color" data-palette-app="panelSecondary" value="${paletteSecondaryPanelColor(p.app||{})}"></label><label class="palette-app-editor"><span>Soft panels</span><input type="color" data-palette-app="panel2" value="${p.app?.panel2||'#f1e3d0'}"></label><label class="palette-app-editor"><span>Borders</span><input type="color" data-palette-app="line" value="${p.app?.line||'#dfd0bd'}"></label><label class="palette-app-editor"><span>Main text</span><input type="color" data-palette-app="ink" value="${p.app?.ink||'#2e2a24'}"></label><label class="palette-app-editor"><span>Muted text</span><input type="color" data-palette-app="muted" value="${p.app?.muted||'#766b5d'}"></label></div>
-  <div class="inline-actions palette-actions"><button type="button" class="primary small" onclick="saveActiveMoneyNestPalette()">Save palette changes</button><button type="button" class="ghost small" onclick="setActiveMoneyNestPaletteResetDefault()">Set current as reset default</button><button type="button" class="ghost small" onclick="resetActiveMoneyNestPalette()">Reset this palette</button>${a.paletteResetDefaults?.[a.paletteId]?`<button type="button" class="ghost small" onclick="useBuiltInMoneyNestPaletteResetDefault()">Use built-in reset default</button>`:""}</div>
-  <p class="hint palette-reset-note">Reset this palette will return to ${a.paletteResetDefaults?.[a.paletteId]?"your saved reset default":"the built-in default"}. Role labels are kept when colors are reset.</p>`;
+  const appEditorOpen=el.querySelector('.app-palette-section')?.open ?? true;
+  const categoryEditorOpen=el.querySelector('.category-palette-section')?.open ?? independent;
+  const appInputs=[
+    ["accent","App accent","#8c6f4d"],["accent2","Secondary accent","#b7835a"],
+    ["bg","App background","#f5efe6"],["panel","Main panels","#fffaf3"],
+    ["panelSecondary","Secondary panels","#f8efe2"],["panel2","Soft panels","#f1e3d0"],
+    ["line","Borders","#dfd0bd"],["ink","Main text","#2e2a24"],["muted","Muted text","#766b5d"]
+  ];
+  el.innerHTML=`<details class="appearance-editor-section app-palette-section" ${appEditorOpen?'open':''}>
+    <summary><b>App theme</b><small>Backgrounds, panels, text and accents</small></summary>
+    <p class="hint">These colors can change without affecting an independent transaction palette.</p>
+    <div class="palette-choice-grid">${choices.map(x=>{const preview=paletteForId(x.id);const app=preview?.app||{};return `<button type="button" class="palette-choice ${a.paletteId===x.id?'active':''}" onclick="selectMoneyNestPalette('${x.id}')"><span class="palette-swatches">${["bg","panel","panel2","accent","accent2","ink","muted","line"].map(r=>`<i style="background:${app[r]||'#ddd'}"></i>`).join('')}</span><b>${x.name}</b>${a.paletteOverrides?.[x.id]?'<small>Adjusted</small>':''}</button>`}).join('')}</div>
+    <div class="palette-editor-head"><div><b>Adjust ${selectedName} app colors</b><small>Saved with this app preset and included in JSON/cloud backups.</small></div></div>
+    <div class="custom-palette-grid app-palette-grid">${appInputs.map(([key,name,defaultColor])=>`<label class="palette-app-editor"><span>${name}</span><input type="color" data-palette-app="${key}" value="${key==='panelSecondary'?paletteSecondaryPanelColor(p.app||{}):(p.app?.[key]||defaultColor)}" aria-label="${name}"></label>`).join('')}</div>
+    <div class="inline-actions palette-actions"><button type="button" class="primary small" onclick="saveActiveMoneyNestPalette()">Save app colors</button><button type="button" class="ghost small" onclick="setActiveMoneyNestPaletteResetDefault()">Set current as reset default</button><button type="button" class="ghost small" onclick="resetActiveMoneyNestPalette()">Reset app preset</button>${a.paletteResetDefaults?.[a.paletteId]?`<button type="button" class="ghost small" onclick="useBuiltInMoneyNestPaletteResetDefault()">Use built-in reset default</button>`:""}</div>
+  </details>
+  <details class="appearance-editor-section category-palette-section" ${categoryEditorOpen?'open':''}>
+    <summary><b>Transaction category palette</b><small>Independent hues with consistent light and dark roles</small></summary>
+    <p class="hint">Keep the categories grouped by importance and purpose. Each color role is shared by its assigned categories, so their relative shades stay consistent.</p>
+    <fieldset class="category-palette-mode"><legend>Category colors</legend>
+      <label><input type="radio" name="categoryPaletteMode" value="follow" ${!independent?'checked':''} onchange="changeCategoryPaletteMode('follow')"> Follow app theme (original behavior)</label>
+      <label><input type="radio" name="categoryPaletteMode" value="independent" ${independent?'checked':''} onchange="changeCategoryPaletteMode('independent')"> Independent — keep category colors when app theme changes</label>
+    </fieldset>
+    <div class="category-palette-tools"><p class="hint">Use the hue sliders to change blue to purple, pink, etc., <b>without changing how light or dark each role is</b>. Use the color swatches for full control.</p>
+      <div class="category-hue-shift"><label for="categoryHueShift">Shift all category hues</label><input id="categoryHueShift" type="range" min="-180" max="180" step="1" value="0" oninput="previewCategoryHueShift(this.value)" aria-label="Shift all category hues"><span id="categoryHueShiftValue">0°</span><button type="button" class="ghost small" onclick="applyCategoryHueShift()">Apply shift</button></div>
+    </div>
+    <div class="custom-palette-grid category-role-grid">${CATEGORY_PALETTE_ROLES.map(r=>{const color=roles[r]||'#8c6f4d';const hue=Math.round(paletteHexToHsl(color)[0]);return `<div class="category-palette-role"><div class="category-role-heading"><span class="palette-slot-title">${paletteRoleLabel(r)}</span><input type="color" data-category-role="${r}" value="${color}" aria-label="Full color for ${r}" oninput="syncCategoryRolePicker('${r}')"></div><input type="text" class="palette-role-name" data-category-label="${r}" value="${escapeAttr(labels[r]||DEFAULT_PALETTE_ROLE_LABELS[r]||r)}" aria-label="Category role label for ${r}"><label class="category-hue-control"><span>Hue only</span><input type="range" min="0" max="359" step="1" value="${hue}" data-category-hue="${r}" aria-label="Hue for ${r}" oninput="changeCategoryRoleHue('${r}',this.value)"></label></div>`}).join('')}</div>
+    <div class="inline-actions palette-actions"><button type="button" class="primary small" onclick="saveTransactionCategoryPalette()">Save category colors</button><button type="button" class="ghost small" onclick="resetTransactionCategoryPalette()">Reset category colors${independent?' to snapshot':''}</button></div>
+    <p class="hint">Categories with their own custom color override keep that color. Changing hues does not change category assignments, transaction data, or budgets.</p>
+  </details>`;
 }
+window.changeCategoryPaletteMode=mode=>{
+  const a=data.settings.appearance; normalizePaletteSettings(data);
+  if(mode==="independent"){
+    if(!a.categoryPalette?.roles){
+      const roles={...activePalette().roles},labels={...(a.paletteRoleLabels?.[a.paletteId]||{})};
+      a.categoryPalette={mode:"independent",roles,labels,resetRoles:{...roles}};
+    } else a.categoryPalette.mode="independent";
+  }else if(a.categoryPalette) a.categoryPalette.mode="follow";
+  applyMoneyNestPalette();saveData();renderAppearanceSettings();
+};
+window.changeCategoryRoleHue=(role,hue)=>{
+  const input=document.querySelector(`[data-category-role="${role}"]`);
+  if(input)input.value=paletteHueReplace(input.value,hue);
+};
+window.syncCategoryRolePicker=role=>{
+  const input=document.querySelector(`[data-category-role="${role}"]`);
+  const slider=document.querySelector(`[data-category-hue="${role}"]`);
+  if(input&&slider)slider.value=Math.round(paletteHexToHsl(input.value)[0]);
+};
+window.previewCategoryHueShift=degrees=>{
+  const label=document.getElementById('categoryHueShiftValue');
+  if(label)label.textContent=`${Number(degrees)>0?'+':''}${Number(degrees)||0}°`;
+};
+window.applyCategoryHueShift=()=>{
+  const amount=Number(document.getElementById('categoryHueShift')?.value)||0;
+  document.querySelectorAll('[data-category-role]').forEach(input=>{
+    input.value=paletteHueRotate(input.value,amount);
+    syncCategoryRolePicker(input.dataset.categoryRole);
+  });
+  const slider=document.getElementById('categoryHueShift');if(slider)slider.value=0;
+  previewCategoryHueShift(0);
+};
+window.saveTransactionCategoryPalette=()=>{
+  const a=data.settings.appearance;normalizePaletteSettings(data);
+  const roles={},labels={};
+  document.querySelectorAll('[data-category-role]').forEach(i=>roles[i.dataset.categoryRole]=i.value);
+  document.querySelectorAll('[data-category-label]').forEach(i=>labels[i.dataset.categoryLabel]=i.value.trim()||DEFAULT_PALETTE_ROLE_LABELS[i.dataset.categoryLabel]);
+  if(categoryPaletteIsIndependent(a)){
+    a.categoryPalette.roles={...a.categoryPalette.roles,...roles};
+    a.categoryPalette.labels=labels;
+  }else{
+    const p=paletteSnapshot(activePalette(),activePalette().name);
+    p.roles={...p.roles,...roles};
+    if(a.paletteId==="custom")a.customPalette=p;
+    else a.paletteOverrides[a.paletteId]=p;
+    a.paletteRoleLabels ||= {};a.paletteRoleLabels[a.paletteId]=labels;
+  }
+  applyMoneyNestPalette();saveData();renderAppearanceSettings();
+};
+window.resetTransactionCategoryPalette=()=>{
+  const a=data.settings.appearance;
+  if(categoryPaletteIsIndependent(a)){
+    a.categoryPalette.roles={...(a.categoryPalette.resetRoles||a.categoryPalette.roles)};
+  }else{
+    const p=paletteSnapshot(activePalette(),activePalette().name);
+    p.roles={...(paletteResetDefaultForId(a.paletteId).roles)};
+    if(a.paletteId==="custom")a.customPalette=p;
+    else a.paletteOverrides[a.paletteId]=p;
+  }
+  applyMoneyNestPalette();saveData();renderAppearanceSettings();
+};
 window.selectMoneyNestPalette=id=>{data.settings.appearance.paletteId=id;applyMoneyNestPalette();saveData();renderAppearanceSettings();};
 window.saveActiveMoneyNestPalette=()=>{
   saveActivePaletteEditorState();
@@ -861,11 +995,11 @@ window.setActiveMoneyNestPaletteResetDefault=()=>{
 };
 window.resetActiveMoneyNestPalette=()=>{
   const a=data.settings.appearance; normalizePaletteSettings(data);
-  const hasSavedReset=!!a.paletteResetDefaults?.[a.paletteId];
   const reset=paletteResetDefaultForId(a.paletteId);
+  // The app-theme reset must not erase deliberately edited transaction role colors.
+  reset.roles={...activePalette().roles};
   if(a.paletteId==="custom") a.customPalette=paletteSnapshot(reset,"Custom");
-  else if(hasSavedReset) a.paletteOverrides[a.paletteId]=paletteSnapshot(reset,MONEY_NEST_PALETTES[a.paletteId]?.name||reset.name||"Adjusted");
-  else delete a.paletteOverrides[a.paletteId];
+  else a.paletteOverrides[a.paletteId]=paletteSnapshot(reset,MONEY_NEST_PALETTES[a.paletteId]?.name||reset.name||"Adjusted");
   applyMoneyNestPalette();saveData();renderAppearanceSettings();
 };
 window.useBuiltInMoneyNestPaletteResetDefault=()=>{
@@ -14348,6 +14482,38 @@ function runMoneyNestRegressionTests(options={}){
   };
 
   try{
+    results.push(regressionResult("Category palette decouples theme and hue preserves role shades",()=>{
+      const ds=regressionDataset();
+      ds.settings.appearance={paletteId:"custom",customPalette:paletteSnapshot(MONEY_NEST_PALETTES.legacy,"Custom")};
+      ds.categories=[
+        {id:"core",name:"Core",color:"#2837a9",paletteRole:"light1"},
+        {id:"support",name:"Support",color:"#6584e2",paletteRole:"light2"},
+        {id:"special",name:"Special",color:"#abcdef",paletteRole:"light1",customColor:"#abcdef",customColorOverride:true}
+      ];
+      setSynthetic(ds,false);
+      normalizePaletteSettings(ds);
+      const original={light1:"#2837a9",light2:"#6584e2"};
+      ds.settings.appearance.customPalette.roles={...ds.settings.appearance.customPalette.roles,...original};
+      ds.settings.appearance.categoryPalette={mode:"independent",roles:{...ds.settings.appearance.customPalette.roles},resetRoles:{...ds.settings.appearance.customPalette.roles},labels:{light1:"Core Bills"}};
+      const before=effectiveCategoryColor(ds.categories[0]);
+      ds.settings.appearance.customPalette.roles.light1="#ff0000";
+      ds.settings.appearance.customPalette.app.bg="#000000";
+      regressionAssert(effectiveCategoryColor(ds.categories[0])===before,"Independent category changed with app theme");
+      regressionAssert(effectiveCategoryColor(ds.categories[2])==="#abcdef","Custom override was overwritten");
+      ["light1","light2"].forEach(role=>{
+        const src=ds.settings.appearance.categoryPalette.roles[role];
+        const rotated=paletteHueRotate(src,75);
+        regressionApprox(paletteHexToHsl(rotated)[2],paletteHexToHsl(src)[2],0.3,"Hue rotation changed lightness");
+        regressionApprox(paletteHexToHsl(rotated)[1],paletteHexToHsl(src)[1],1,"Hue rotation changed saturation");
+      });
+      ds.settings.appearance.categoryPalette.mode="follow";
+      regressionAssert(effectiveCategoryColor(ds.categories[0])==="#ff0000","Following app did not restore linked category colors");
+      ds.settings.appearance.categoryPalette.mode="independent";
+      const roundTrip=normalizeData(JSON.parse(JSON.stringify(ds)));
+      regressionAssert(roundTrip.settings.appearance.categoryPalette.roles.light1===before,"Separate category palette lost during JSON load");
+      return "Independent palette survives theme changes/JSON, custom overrides and hue shades preserved";
+    }));
+
     results.push(regressionResult("Weekly recurrence survives DST",()=>{
       const ds=regressionDataset({
         accounts:[{id:"ty",name:"Ty",owner:"Ty",type:"cash",startingBalance:0}],
@@ -15645,3 +15811,5 @@ const RECURRING_REPAIR_231_KEY = `${STORAGE_KEY}.recurringRepair231`;
 
 // v2-326: Budget Review excludes activity already explained by Net Saved tracking goals from Unbudgeted, and the Unbudgeted summary drills into the exact unmatched transactions.
 // v2-332: New Planning scenarios live-mirror real transactions and opening balances while respecting persistent plan-only edits, exclusions, and recurring future deletions. Existing snapshots remain static.
+
+// v2-343: App theme and transaction category palette are independent when opted in; hue-only edits preserve role lightness/saturation.

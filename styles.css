@@ -7462,3 +7462,45 @@ body.money-nest-planning-mode #calendarGrid .tx-chip::after{
 @media(max-width:700px){.card-spending-modal{width:100vw}.budget-head-actions{justify-content:flex-start}.card-spending-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.card-spending-modal .budget-detail-card{padding-top:max(20px,env(safe-area-inset-top))}.card-spending-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:390px){.card-spending-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.card-spending-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:350px){.card-spending-filters{grid-template-columns:1fr}}
+
+/* v2-343: app chrome and semantic transaction colors have separate palettes. */
+.appearance-editor-section{margin:0 0 18px;padding:16px;border:1px solid var(--line);border-radius:18px;background:var(--panel)}
+.appearance-editor-section+.appearance-editor-section{margin-top:18px}
+.appearance-editor-section>h4{font-size:1.05rem;margin:0 0 5px;color:var(--ink)}
+.appearance-editor-section>.hint{margin:4px 0 12px}
+.category-palette-mode{display:flex;flex-wrap:wrap;gap:8px 22px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:14px 0;background:var(--panel-2);min-width:0}
+.category-palette-mode legend{font-weight:800;padding:0 5px;font-size:.85rem}
+.category-palette-mode label{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:.87rem;cursor:pointer;min-width:0}
+.category-palette-mode input[type=radio]{width:auto;flex:none;margin:0;accent-color:var(--accent)}
+.category-palette-tools{display:grid;gap:10px}
+.category-palette-tools>.hint{margin:0}
+.category-hue-shift{display:grid;grid-template-columns:auto minmax(110px,1fr) 45px auto;gap:12px;align-items:center;background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.category-hue-shift>label{font-weight:700;font-size:.84rem}
+.category-hue-shift>span{font-variant-numeric:tabular-nums;text-align:right;font-weight:800}
+.category-palette-role{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:15px;background:var(--panel-2);min-width:0}
+.category-role-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;min-width:0;font-size:.81rem;font-weight:800}
+.category-role-heading>span{min-width:0;overflow-wrap:anywhere}
+.category-role-heading input[type=color]{width:53px!important;min-width:53px;height:51px!important;flex:none;padding:1px;border-radius:12px}
+.category-palette-role .palette-role-name{width:100%;min-width:0;margin:0!important}
+.category-hue-control{display:grid!important;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;border:0!important;background:transparent!important;padding:3px 0 0!important;font-size:.79rem;color:var(--muted)}
+.category-hue-control input[type=range],.category-hue-shift input[type=range]{width:100%;min-width:0;accent-color:var(--accent);height:24px;margin:0;cursor:pointer;touch-action:pan-y;background:linear-gradient(to right,#e35b5b,#e8d863,#5ebf6b,#52b9d6,#645bd6,#c263bf,#e35b5b);border-radius:12px;border:0}
+.category-role-grid{grid-template-columns:repeat(auto-fit,minmax(225px,1fr))}
+.category-palette-section .palette-actions{margin-top:4px}
+@media(max-width:700px){
+  .appearance-editor-section{padding:11px;margin-bottom:12px}
+  .category-hue-shift{grid-template-columns:minmax(0,1fr) 45px;gap:7px}
+  .category-hue-shift>label{grid-column:1/-1}
+  .category-hue-shift>button{grid-column:1/-1;justify-self:start}
+  .category-role-grid{grid-template-columns:1fr}
+  .category-palette-mode{display:grid;gap:10px}
+}
+
+/* Collapsible sub-palettes avoid a long single screen on phones. */
+.appearance-editor-section>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;min-height:27px}
+.appearance-editor-section>summary::-webkit-details-marker{display:none}
+.appearance-editor-section>summary b{font-size:1.02rem}
+.appearance-editor-section>summary small{color:var(--muted);text-align:right;font-size:.76rem}
+.appearance-editor-section>summary:after{content:"▾";font-weight:900;color:var(--muted)}
+.appearance-editor-section:not([open])>summary:after{content:"▸"}
+.appearance-editor-section[open]>summary{margin-bottom:10px}
+@media(max-width:700px){.appearance-editor-section>summary small{font-size:.69rem;max-width:48%}}
