@@ -1,3 +1,11 @@
+## v2-349 — Consistent app-theme shading across all built-in presets
+
+- Built-in Pink & purple, Red/orange/gold, Blue/teal/indigo, Green/teal/yellow, Purple/blue/berry, and Warm earth app color defaults now use the **same nine app-role lightness/saturation levels as Mak's saved Custom theme** (November 11 reference), while keeping each theme's original hues. App backgrounds, main and secondary panels, softer panels, borders, text, and accents retain the Custom theme's contrast hierarchy. The Custom theme itself is unchanged.
+- Each theme's eight transaction-category role colors, per-category overrides, independent-category palette, personal saved app overrides, and personal saved reset baselines are preserved; background images/blur/overlay/panel/calendar opacity are also unchanged.
+- In Settings → Appearance → App theme, **Use Custom-matched defaults** applies the new built-in app colors to the selected non-Custom theme on demand. If the theme has a personal reset baseline, the app asks before replacing it. Other themes and category colors remain intact. Standard Reset app preset still respects a saved personal reset baseline.
+- No financial record, balance, account, recurring, Planning, JSON/CSV schema (230), or Supabase table changes. Regression suite adds one test of app-role shading, hue, saved overrides and category independence (49 total).
+- GitHub: deploy `app.js` and `index.html`; docs `README.md` / `CODEX.md` optional. `styles.css`, wallpaper, icons and all other assets unchanged.
+
 ## v2-348 — Theme-aware calendar translucency and cleaner navigation
 - Calendar toolbar now follows the selected theme instead of always showing cream.
 - Independent Calendar opacity (55–100%) per photo theme softens headers/days while keeping low/high balance highlights.
@@ -837,7 +845,7 @@ Maintenance follow-up: Recent Changes is now capped by bytes instead of only ite
 
 Money Nest is a personal budgeting, debt, and cashflow planning app built for paycheck-to-paycheck money management.
 
-Current version: `money-nest-v2-348`
+Current version: `money-nest-v2-349`
 
 ## Important Notes
 

@@ -1,5 +1,5 @@
 const STORAGE_KEY = "moneyNest.v2.113";
-const APP_VERSION = "2-348";
+const APP_VERSION = "2-349";
 const CURRENT_SCHEMA_VERSION = 230;
 const UI_PREFS_KEY = `${STORAGE_KEY}.uiPrefs`;
 
@@ -689,6 +689,33 @@ const MONEY_NEST_PALETTES = {
   purple:{name:"Purple, blue & berry", app:{bg:"#f6f1fb",panel:"#fcf9ff",panelSecondary:"#f3ebf9",panel2:"#e9ddf3",ink:"#35283e",muted:"#78677f",line:"#ddcae9",accent:"#76558f",accent2:"#795ea8"},roles:{light1:"#eadcf3",light2:"#dce4fa",medium1:"#c49bd8",medium2:"#8fa9e3",dark1:"#82549a",dark2:"#554d9d",accent1:"#c3619b",accent2:"#49356d"}},
   neutral:{name:"Warm earth tones",app:{bg:"#f5efe6",panel:"#fffaf3",panelSecondary:"#f7ede1",panel2:"#eee0cf",ink:"#2e2a24",muted:"#766b5d",line:"#dfd0bd",accent:"#806548",accent2:"#a46f4c"},roles:{light1:"#eee1d2",light2:"#e3e1bd",medium1:"#c8aa89",medium2:"#a7ad82",dark1:"#a86848",dark2:"#624830",accent1:"#b58b45",accent2:"#6f7650"}}
 };
+// v2-349: Align built-in APP theme presets to the lightness and saturation
+// of Mak's saved Custom theme (Nov 11 reference), preserving each preset's
+// original hue per role. This does not change the Custom palette or any of
+// the eight transaction-category role colors.
+const MONEY_NEST_CUSTOM_SHADE_REFERENCE=Object.freeze({
+  bg:"#f6e7da", panel:"#f9efe6", panelSecondary:"#f6e7da", panel2:"#fbf5ef",
+  ink:"#2e2a24", muted:"#766b5d", line:"#cec1b1",
+  accent:"#937c62", accent2:"#d7ae8e"
+});
+const MONEY_NEST_ORIGINAL_THEME_APP_DEFAULTS=Object.fromEntries(
+  Object.entries(MONEY_NEST_PALETTES).filter(([id])=>id!=="legacy")
+    .map(([id,palette])=>[id,{...palette.app}])
+);
+function matchMoneyNestCustomShading(presetApp){
+  const matching={...presetApp};
+  for(const [key,referenceColor] of Object.entries(MONEY_NEST_CUSTOM_SHADE_REFERENCE)){
+    const color=presetApp[key];
+    if(!color) continue;
+    const originalHue=paletteHexToHsl(color)[0];
+    const [,saturation,lightness]=paletteHexToHsl(referenceColor);
+    matching[key]=paletteHslToHex(originalHue,saturation,lightness);
+  }
+  return matching;
+}
+for(const [id,preset] of Object.entries(MONEY_NEST_PALETTES)){
+  if(id!=="legacy")preset.app=matchMoneyNestCustomShading(preset.app);
+}
 function blendPaletteHex(a,b,ratio=.5){
   const parse=value=>{
     const m=String(value||"").trim().match(/^#([0-9a-f]{6})$/i);
@@ -1086,7 +1113,7 @@ function renderAppearanceSettings(){
   paletteHuePreviewBases.category=null;
   el.innerHTML=`<details class="appearance-editor-section app-palette-section" ${appEditorOpen?'open':''}>
     <summary><b>App theme</b><small>Backgrounds, panels, text and accents</small></summary>
-    <p class="hint">These colors can change without affecting an independent transaction palette.</p>
+    <p class="hint">Built-in themes now share Custom's shading and brightness while keeping their own hues. Your saved theme colors and personal reset defaults are preserved. Independent transaction colors stay separate.</p>
     <div class="palette-choice-grid">${choices.map(x=>{const preview=paletteForId(x.id);const app=preview?.app||{};return `<button type="button" class="palette-choice ${a.paletteId===x.id?'active':''}" onclick="selectMoneyNestPalette('${x.id}')"><span class="palette-swatches">${["bg","panel","panel2","accent","accent2","ink","muted","line"].map(r=>`<i style="background:${app[r]||'#ddd'}"></i>`).join('')}</span><b>${x.name}</b>${appPaletteIsAdjusted(x.id)?'<small>Adjusted</small>':''}</button>`}).join('')}</div>
     <div class="palette-editor-head"><div><b>Adjust ${selectedName} app colors</b><small>Saved with this app preset and included in JSON/cloud backups.</small></div></div>
     <details class="theme-background-editor" open>
@@ -1122,7 +1149,7 @@ function renderAppearanceSettings(){
       <p class="hint">Move the rainbow to preview all app colors at once. Relative brightness and saturation stay the same. Save app colors to keep the changes.</p>
     </div>
     <div class="custom-palette-grid app-palette-grid">${appInputs.map(([key,name,defaultColor])=>{const color=key==='panelSecondary'?paletteSecondaryPanelColor(p.app||{}):(p.app?.[key]||defaultColor),hue=Math.round(paletteHexToHsl(color)[0]);return `<label class="palette-app-editor"><span>${name}</span><input type="color" data-palette-app="${key}" value="${color}" aria-label="${name}" oninput="syncPaletteHuePicker('app','${key}')"><span class="palette-editor-hue"><span>Hue only</span><input type="range" class="rainbow-hue-range" min="0" max="359" step="1" value="${hue}" data-app-hue="${key}" aria-label="Hue for ${name}" oninput="changePaletteSingleHue('app','${key}',this.value)"><output data-app-hue-name="${key}">${paletteHueName(hue)}</output></span></label>`}).join('')}</div>
-    <div class="inline-actions palette-actions"><button type="button" class="primary small" onclick="saveActiveMoneyNestPalette()">Save app colors</button><button type="button" class="ghost small" onclick="setActiveMoneyNestPaletteResetDefault()">Set current as reset default</button><button type="button" class="ghost small" onclick="resetActiveMoneyNestPalette()">Reset app preset</button>${a.paletteResetDefaults?.[a.paletteId]?`<button type="button" class="ghost small" onclick="useBuiltInMoneyNestPaletteResetDefault()">Use built-in reset default</button>`:""}</div>
+    <div class="inline-actions palette-actions"><button type="button" class="primary small" onclick="saveActiveMoneyNestPalette()">Save app colors</button><button type="button" class="ghost small" onclick="setActiveMoneyNestPaletteResetDefault()">Set current as reset default</button><button type="button" class="ghost small" onclick="resetActiveMoneyNestPalette()">Reset app preset</button>${a.paletteId!=="custom"?`<button type="button" class="ghost small" onclick="applyMatchedBuiltInMoneyNestPalette()">Use Custom-matched defaults</button>`:""}${a.paletteResetDefaults?.[a.paletteId]?`<button type="button" class="ghost small" onclick="useBuiltInMoneyNestPaletteResetDefault()">Use built-in reset default</button>`:""}</div>
   </details>
   <details class="appearance-editor-section category-palette-section" ${categoryEditorOpen?'open':''}>
     <summary><b>Transaction category palette</b><small>Independent hues with consistent light and dark roles</small></summary>
@@ -1291,6 +1318,22 @@ window.resetActiveMoneyNestPalette=()=>{
   reset.roles={...activePalette().roles};
   if(a.paletteId==="custom") a.customPalette=paletteSnapshot(reset,"Custom");
   else a.paletteOverrides[a.paletteId]=paletteSnapshot(reset,MONEY_NEST_PALETTES[a.paletteId]?.name||reset.name||"Adjusted");
+  applyMoneyNestPalette();saveData();renderAppearanceSettings();
+};
+// An explicit opt-in for themes that still contain saved app overrides or a
+// user-saved reset baseline. This only changes app colors and the selected
+// reset baseline; the category palette, theme wallpaper and other presets survive.
+window.applyMatchedBuiltInMoneyNestPalette=()=>{
+  const a=data.settings.appearance; normalizePaletteSettings(data);
+  const id=a.paletteId;
+  if(id==="custom" || !MONEY_NEST_PALETTES[id])return;
+  const hasCustomReset=!!a.paletteResetDefaults?.[id];
+  if(hasCustomReset && !confirm(`Use the new Custom-matched built-in app colors for ${MONEY_NEST_PALETTES[id].name}? This replaces this theme's custom reset baseline, but leaves its transaction category palette, wallpaper and other themes alone.`))return;
+  const existing=paletteSnapshot(activePalette());
+  existing.app={...MONEY_NEST_PALETTES[id].app};
+  a.paletteOverrides ||= {};
+  a.paletteOverrides[id]=existing;
+  if(hasCustomReset)delete a.paletteResetDefaults[id];
   applyMoneyNestPalette();saveData();renderAppearanceSettings();
 };
 window.useBuiltInMoneyNestPaletteResetDefault=()=>{
@@ -14795,6 +14838,33 @@ function runMoneyNestRegressionTests(options={}){
       a.paletteOverrides.rose.app.bg="#ffeefe";
       regressionAssert(appPaletteIsAdjusted("rose"),"Deviations from user-saved reset baseline are not labeled Adjusted");
       return "Only app color differences from reset baseline show Adjusted, not preserved category roles";
+    }));
+
+    results.push(regressionResult("Built-in app palettes match Custom shading without replacing saved colors",()=>{
+      const keys=Object.keys(MONEY_NEST_CUSTOM_SHADE_REFERENCE);
+      for(const [id,preset] of Object.entries(MONEY_NEST_PALETTES)){
+        if(id==="legacy")continue;
+        for(const key of keys){
+          const target=paletteHexToHsl(MONEY_NEST_CUSTOM_SHADE_REFERENCE[key]);
+          const current=paletteHexToHsl(preset.app[key]);
+          const original=paletteHexToHsl(MONEY_NEST_ORIGINAL_THEME_APP_DEFAULTS[id][key]);
+          regressionApprox(current[2],target[2],.5,`${id} ${key} lightness mismatch`);
+          regressionApprox(current[1],target[1],1,`${id} ${key} saturation mismatch`);
+          if(original[1]>.01) regressionApprox(current[0],original[0],7,`${id} ${key} hue was replaced`);
+        }
+        regressionAssert(JSON.stringify(paletteResetDefaultForId(id).app)===JSON.stringify(preset.app) || !!data.settings.appearance?.paletteResetDefaults?.[id],`Reset baseline changed unexpectedly: ${id}`);
+      }
+      const ds=regressionDataset();
+      ds.settings.appearance={paletteId:"rose",paletteOverrides:{rose:{app:{bg:"#123456"},roles:{light1:"#abcdef"}}},paletteResetDefaults:{rose:{app:{bg:"#654321"}}},categoryPalette:{mode:"independent",roles:{light1:"#aa55bb"}}};
+      setSynthetic(ds,false);normalizePaletteSettings(ds);
+      regressionAssert(paletteForId("rose").app.bg==="#123456","Saved app override was overwritten by new defaults");
+      regressionAssert(paletteResetDefaultForId("rose").app.bg==="#654321","User-defined reset default changed");
+      regressionAssert(categoryPaletteRoleColors().light1==="#aa55bb","Independent category colors changed");
+      regressionAssert(paletteForId("rose").roles.light1==="#abcdef","Theme transaction role changed");
+      regressionAssert(paletteForId("blue").app.bg===MONEY_NEST_PALETTES.blue.app.bg,"Other theme defaults failed");
+      const again=normalizeData(JSON.parse(JSON.stringify(ds)));
+      regressionAssert(again.settings.appearance.paletteOverrides.rose.app.bg==="#123456","Saved app override lost in backup");
+      return "All six built-in themes retain hue and share Custom app-role shades; saved overrides, reset defaults and category roles remain independent";
     }));
 
     results.push(regressionResult("Rainbow palette hue family changes preview shades without mutation",()=>{
