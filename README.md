@@ -1,3 +1,9 @@
+## v2-350 — Compact floating page titles
+
+- Replaced the wide, largely empty page header with a small, left-aligned floating title label: “Welcome back, Mak” above the active page name. Rounded asymmetrical corners, subtle theme-matched translucent surface, and a soft shadow keep it readable over wallpapers without covering the entire header width.
+- The separate Search action remains outside the label. The Calendar's existing integrated title/toolbar is unchanged. Applies across desktop and mobile with tighter phone spacing.
+- Styling and cache/version update only: financial data, recurrence, budgeting, planning, category palettes, saved wallpaper settings, storage schema and Supabase syncing are unchanged.
+
 ## v2-349 — Consistent app-theme shading across all built-in presets
 
 - Built-in Pink & purple, Red/orange/gold, Blue/teal/indigo, Green/teal/yellow, Purple/blue/berry, and Warm earth app color defaults now use the **same nine app-role lightness/saturation levels as Mak's saved Custom theme** (November 11 reference), while keeping each theme's original hues. App backgrounds, main and secondary panels, softer panels, borders, text, and accents retain the Custom theme's contrast hierarchy. The Custom theme itself is unchanged.
@@ -845,7 +851,7 @@ Maintenance follow-up: Recent Changes is now capped by bytes instead of only ite
 
 Money Nest is a personal budgeting, debt, and cashflow planning app built for paycheck-to-paycheck money management.
 
-Current version: `money-nest-v2-349`
+Current version: `money-nest-v2-350`
 
 ## Important Notes
 

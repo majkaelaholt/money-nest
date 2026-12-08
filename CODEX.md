@@ -1,3 +1,9 @@
+## v2-350 — Compact floating page titles
+
+- Replaced the wide, largely empty page header with a small, left-aligned floating title label: “Welcome back, Mak” above the active page name. Rounded asymmetrical corners, subtle theme-matched translucent surface, and a soft shadow keep it readable over wallpapers without covering the entire header width.
+- The separate Search action remains outside the label. The Calendar's existing integrated title/toolbar is unchanged. Applies across desktop and mobile with tighter phone spacing.
+- Styling and cache/version update only: financial data, recurrence, budgeting, planning, category palettes, saved wallpaper settings, storage schema and Supabase syncing are unchanged.
+
 ## v2-349 — Consistent app-theme shading across all built-in presets
 
 - Built-in Pink & purple, Red/orange/gold, Blue/teal/indigo, Green/teal/yellow, Purple/blue/berry, and Warm earth app color defaults now use the **same nine app-role lightness/saturation levels as Mak's saved Custom theme** (November 11 reference), while keeping each theme's original hues. App backgrounds, main and secondary panels, softer panels, borders, text, and accents retain the Custom theme's contrast hierarchy. The Custom theme itself is unchanged.
@@ -405,7 +411,7 @@ Money Nest is a custom static GitHub Pages app for personal budgeting, debts, bi
 
 ## Current expected version
 
-Latest known version: `money-nest-v2-349`
+Latest known version: `money-nest-v2-350`
 
 ### v2-315 Settings + shared controls/forms CSS consolidation guardrails
 
@@ -862,7 +868,7 @@ Example README note:
 ### v2-200
 - Banking is excluded from budgeting. Savings transfers net contributions by direction.
 
-- Current version: money-nest-v2-349. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
+- Current version: money-nest-v2-350. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
 
 
 ### v2-205
