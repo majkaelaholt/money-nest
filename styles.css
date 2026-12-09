@@ -5567,9 +5567,12 @@ button.budget-review-row:hover,button.budget-review-row:focus-visible{
   border:1px solid var(--line);
   border-radius:14px;
   background:var(--panel);
-  opacity:.58;
+  /* Don't fade the whole container: the floating menu inherits that opacity
+     and its contents become see-through once an action clears selection. */
+  opacity:1;
 }
-.template-bulk-bar.active{opacity:1;box-shadow:0 8px 22px rgba(60,45,30,.06)}
+.template-bulk-bar:not(.active) .template-bulk-head{color:var(--muted)}
+.template-bulk-bar.active{box-shadow:0 8px 22px rgba(60,45,30,.06)}
 .template-bulk-head{display:grid;gap:2px;align-self:center}
 .template-bulk-head b{font-size:13px}
 .template-bulk-head small{font-size:9.5px;color:var(--muted)}
@@ -5590,6 +5593,7 @@ button.budget-review-row:hover,button.budget-review-row:focus-visible{
   border:1px solid var(--line);
   border-radius:13px;
   background:var(--panel);
+  opacity:1;
   box-shadow:0 14px 30px rgba(60,45,30,.18);
 }
 .template-bulk-more-menu button{width:100%;text-align:left;justify-content:flex-start}

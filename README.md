@@ -1,3 +1,9 @@
+## v2-353 — Opaque Template Manager bulk menu and auto-close
+
+- In Settings → Transaction Templates → Manage templates, **More bulk actions** now has a fully opaque theme-colored background even with no templates selected. Removed the parent bulk bar's 58% opacity (which made the menu transparent after actions); disabled action controls remain disabled and the empty-state label stays muted.
+- A successful bulk apply, simplify, merge, archive, restore, delete or duplicate-merge now automatically closes the bulk-actions disclosure. Cancelling an action or failing validation leaves the menu and current selection available; opening Manage templates afresh also starts with the menu closed.
+- No saved financial transactions, template behavior, data schema, or Supabase configuration change. Deployment: `app.js`, `styles.css`, `index.html`; documentation (`README.md`, `CODEX.md`) optional.
+
 ## v2-352 — Automatic future Smart Contribution Split + fixed checkbox panels
 
 - Budgets → Smart Contribution Split now includes **Approve rule & auto-update future months**. This enables an opt-in saved owner rule that recalculates projected Joint contribution amounts independently for each future month using that month's paychecks and personal bills. It does not copy January's amounts into February or write repeating base amounts. Unaffordable/unmatched months are not force-applied; the user can inspect month warnings and fix assumptions. The user can turn off auto mode; original recurring amounts return for unapproved forecast months.
@@ -863,7 +869,7 @@ Maintenance follow-up: Recent Changes is now capped by bytes instead of only ite
 
 Money Nest is a personal budgeting, debt, and cashflow planning app built for paycheck-to-paycheck money management.
 
-Current version: `money-nest-v2-351`
+Current version: `money-nest-v2-353`
 
 ## Important Notes
 

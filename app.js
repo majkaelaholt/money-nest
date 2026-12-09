@@ -1,5 +1,5 @@
 const STORAGE_KEY = "moneyNest.v2.113";
-const APP_VERSION = "2-352";
+const APP_VERSION = "2-353";
 const CURRENT_SCHEMA_VERSION = 230;
 const UI_PREFS_KEY = `${STORAGE_KEY}.uiPrefs`;
 
@@ -9207,7 +9207,15 @@ function updateTemplateBulkValueOptions(){
   valueEl.innerHTML=choices.map(c=>`<option value="${escapeAttr(c.value)}">${escapeAttr(c.label)}</option>`).join("");
   if(choices.some(c=>String(c.value)===String(previous))) valueEl.value=previous;
 }
+// Always tuck away the bulk-actions menu after a completed edit. Cancelled
+// merges/deletions and invalid selections never reach this save path, so they
+// leave the menu/selection available for correction.
+function closeTemplateBulkMenu(){
+  const menu=document.querySelector("#templateCleanupModal .template-bulk-more");
+  if(menu) menu.open=false;
+}
 function templateManagerSaveAndRefresh(){
+  closeTemplateBulkMenu();
   normalizeTransactionTemplates();
   const validIds=new Set(data.settings.transactionTemplates.map(t=>t.id));
   templateManagerState.selected=new Set([...templateManagerState.selected].filter(id=>validIds.has(id)));
@@ -9409,6 +9417,7 @@ function openTemplateCleanup(familyKey=""){
   templateManagerState.hideRecurring=false;
   templateManagerState.selected.clear();
   templateManagerState.scrollTop=0;
+  closeTemplateBulkMenu();
   renderTemplateCleanup();
   document.getElementById("templateCleanupModal")?.showModal();
 }
@@ -16442,6 +16451,23 @@ function runMoneyNestRegressionTests(options={}){
       regressionAssert(globalSearchMatchingRows(all,"gas",today,today,today).length===1,"Exact-day filter failed");
       regressionAssert(globalSearchMatchingRows(all,"not-found","","",today).length===0,"Text search failed to exclude unrelated matches");
       return "108 matches retained; newest cleared first, future after; inclusive dates work without text";
+    }));
+
+    results.push(regressionResult("Template Manager bulk actions have an opaque menu and close cleanly",()=>{
+      const bar=document.getElementById("templateBulkBar");
+      const disclosure=document.querySelector("#templateCleanupModal .template-bulk-more");
+      const dropdown=disclosure?.querySelector(".template-bulk-more-menu");
+      regressionAssert(!!bar && !!dropdown && !!disclosure,"Missing Template Manager bulk controls");
+      const previousOpen=disclosure.open;
+      try{
+        disclosure.open=true;
+        regressionAssert(Number(getComputedStyle(bar).opacity)===1,"Bulk container opacity dims its dropdown");
+        const fill=getComputedStyle(dropdown).backgroundColor;
+        regressionAssert(/^rgb\(/.test(fill) || /^rgba\([^)]*,\s*1(?:\.0+)?\)$/.test(fill),`Bulk menu background is translucent: ${fill}`);
+        closeTemplateBulkMenu();
+        regressionAssert(disclosure.open===false,"Completed bulk action cannot dismiss its menu");
+      }finally{disclosure.open=previousOpen;}
+      return "Solid menu surface and successful-action close behavior";
     }));
 
     results.push(regressionResult("JSON normalization preserves planning scenarios",()=>{

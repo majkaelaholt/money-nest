@@ -1,3 +1,9 @@
+## v2-353 — Opaque Template Manager bulk menu and auto-close
+
+- In Settings → Transaction Templates → Manage templates, **More bulk actions** now has a fully opaque theme-colored background even with no templates selected. Removed the parent bulk bar's 58% opacity (which made the menu transparent after actions); disabled action controls remain disabled and the empty-state label stays muted.
+- A successful bulk apply, simplify, merge, archive, restore, delete or duplicate-merge now automatically closes the bulk-actions disclosure. Cancelling an action or failing validation leaves the menu and current selection available; opening Manage templates afresh also starts with the menu closed.
+- No saved financial transactions, template behavior, data schema, or Supabase configuration change. Deployment: `app.js`, `styles.css`, `index.html`; documentation (`README.md`, `CODEX.md`) optional.
+
 ## v2-352 — Automatic future Smart Contribution Split + fixed checkbox panels
 
 - Budgets → Smart Contribution Split now includes **Approve rule & auto-update future months**. This enables an opt-in saved owner rule that recalculates projected Joint contribution amounts independently for each future month using that month's paychecks and personal bills. It does not copy January's amounts into February or write repeating base amounts. Unaffordable/unmatched months are not force-applied; the user can inspect month warnings and fix assumptions. The user can turn off auto mode; original recurring amounts return for unapproved forecast months.
@@ -423,7 +429,7 @@ Money Nest is a custom static GitHub Pages app for personal budgeting, debts, bi
 
 ## Current expected version
 
-Latest known version: `money-nest-v2-351`
+Latest known version: `money-nest-v2-353`
 
 ### v2-315 Settings + shared controls/forms CSS consolidation guardrails
 
@@ -880,7 +886,7 @@ Example README note:
 ### v2-200
 - Banking is excluded from budgeting. Savings transfers net contributions by direction.
 
-- Current version: money-nest-v2-351. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
+- Current version: money-nest-v2-353. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
 
 
 ### v2-205
