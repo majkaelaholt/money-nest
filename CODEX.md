@@ -1,3 +1,9 @@
+## v2-354 — Stable navigation and readable Combined Cash note
+
+- Desktop sidebar navigation no longer enlarges text or changes navigation row heights on hover, so the Quick Actions card stays still. Active and hover states remain clear through weight, contrast and a subtle underline, without a filled selection pill.
+- Calendar → Combined cash now displays its explanation in a compact, high-contrast, frosted information strip over wallpaper backgrounds. The text is shorter, while retaining the HSA exclusion, pooled-vs-Joint distinction, cancellation of internal transfers, and not-net-worth qualification.
+- UI-only: no account balances, transactions, budgets, forecasts, planning rules, storage schema, cloud behavior or wallpaper/category settings changed. GitHub deployment requires `styles.css`, `index.html`, and `app.js`; documentation optional.
+
 ## v2-353 — Opaque Template Manager bulk menu and auto-close
 
 - In Settings → Transaction Templates → Manage templates, **More bulk actions** now has a fully opaque theme-colored background even with no templates selected. Removed the parent bulk bar's 58% opacity (which made the menu transparent after actions); disabled action controls remain disabled and the empty-state label stays muted.
@@ -429,7 +435,7 @@ Money Nest is a custom static GitHub Pages app for personal budgeting, debts, bi
 
 ## Current expected version
 
-Latest known version: `money-nest-v2-353`
+Latest known version: `money-nest-v2-354`
 
 ### v2-315 Settings + shared controls/forms CSS consolidation guardrails
 
@@ -886,7 +892,7 @@ Example README note:
 ### v2-200
 - Banking is excluded from budgeting. Savings transfers net contributions by direction.
 
-- Current version: money-nest-v2-353. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
+- Current version: money-nest-v2-354. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
 
 
 ### v2-205

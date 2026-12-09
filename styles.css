@@ -7773,3 +7773,54 @@ body:not(.money-nest-view-calendar) .topbar .global-search-btn{
 .smart-split-auto{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;border:1px solid var(--line,#ccc);border-radius:14px;background:var(--panel2,#fff);padding:13px}
 .smart-split-auto>div{flex:1 1 320px;min-width:0}.smart-split-auto p{margin:6px 0}.smart-split-auto button{flex:0 1 auto;max-width:100%;white-space:normal;text-align:center}
 @media(max-width:700px){.smart-split-auto{gap:10px}.smart-split-auto button{width:100%}}
+
+/* v2-354 — Stable desktop navigation and a readable Combined Cash explanation.
+   Hover/active emphasis must never change the nav row's dimensions: otherwise
+   Quick Actions appears to jump as the pointer crosses sidebar destinations. */
+.sidebar .nav-btn,
+.sidebar .nav-btn.active,
+.sidebar .nav-btn:hover{
+  line-height:1.2;
+  font-weight:900;
+  transition:color .15s ease, text-shadow .15s ease;
+}
+.sidebar .nav-btn .nav-text,
+.sidebar .nav-btn.active .nav-text,
+.sidebar .nav-btn:hover .nav-text{
+  font-size:1em;
+  line-height:inherit;
+  transform:none;
+}
+.sidebar .nav-btn:hover .nav-text{
+  text-decoration:underline;
+  text-decoration-color:color-mix(in srgb,var(--accent) 48%,transparent);
+  text-underline-offset:4px;
+  text-decoration-thickness:1px;
+}
+@media(min-width:1001px){
+  .sidebar .nav{grid-auto-rows:44px}
+  .sidebar .nav-btn{min-height:44px}
+}
+/* The former muted text sat directly on top of photo wallpapers. Keep it a
+   light, compact informational surface independent of Calendar opacity. */
+#calendarCombinedHint:not([hidden]){
+  box-sizing:border-box;
+  width:fit-content;
+  max-width:100%;
+  margin:10px 0 12px;
+  padding:10px 14px;
+  border:1px solid color-mix(in srgb,var(--line) 80%,var(--ink) 20%);
+  border-radius:13px;
+  background:color-mix(in srgb,var(--panel) 96%,transparent);
+  color:var(--ink);
+  font-size:12.5px;
+  font-weight:600;
+  line-height:1.5;
+  box-shadow:0 5px 16px rgba(25,20,20,.10);
+  backdrop-filter:blur(9px);
+  -webkit-backdrop-filter:blur(9px);
+}
+#calendarCombinedHint b{color:var(--ink);font-weight:900}
+@media(max-width:700px){
+  #calendarCombinedHint:not([hidden]){margin:8px 0 10px;padding:9px 11px;font-size:12px;line-height:1.45}
+}
