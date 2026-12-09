@@ -1,3 +1,7 @@
+## v2-351 — Smart Contribution Split (monthly review + approval)
+
+Budgets now has Smart Contribution Split: choose Mak/Ty, a month, monthly Joint target, the recurring cash-to-Joint transfer series to manage, and personal-bill inclusion/exclusion settings. Forecasts each paycheck (including weekday-based Mak income), assigns bills from payday until the next payday even across calendar months, and suggests nonnegative contributions to equalize remaining personal cash after bills. Excludes Joint contributions from expenses, uses cash-paid debt payments rather than duplicating card purchases, offers $5/$10 rounding with a balancing remainder, and warns/blocks approval when missing transfers, uncovered periods or insufficient available paychecks prevent a valid allocation. The preview includes personal bills and projected leftovers. Save smart rule without applying; approve each month explicitly. Approval updates only that month's original recurring occurrence overrides; later months are NOT assigned a previous month's amounts and require independent approval. Cleared contributions are locked. Saved month fingerprints show recalculation availability when input assumptions change. Metadata stored in existing settings blob (`smartContributionSplits`) with no schema or cloud table changes.
+
 ## v2-350 — Compact floating page titles
 
 - Replaced the wide, largely empty page header with a small, left-aligned floating title label: “Welcome back, Mak” above the active page name. Rounded asymmetrical corners, subtle theme-matched translucent surface, and a soft shadow keep it readable over wallpapers without covering the entire header width.
@@ -411,7 +415,7 @@ Money Nest is a custom static GitHub Pages app for personal budgeting, debts, bi
 
 ## Current expected version
 
-Latest known version: `money-nest-v2-350`
+Latest known version: `money-nest-v2-351`
 
 ### v2-315 Settings + shared controls/forms CSS consolidation guardrails
 
@@ -868,7 +872,7 @@ Example README note:
 ### v2-200
 - Banking is excluded from budgeting. Savings transfers net contributions by direction.
 
-- Current version: money-nest-v2-350. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
+- Current version: money-nest-v2-351. Includes the iPhone task-first Home/Future experience and streamlined mobile transaction entry, plus the Bills next-date rendering fix, visual/UX overhaul passes, completed cleared-loan breakdown sampling across recurring occurrences, Dashboard breakdown completeness alerts, in-place recurring bill series replacement, cleared-history preservation, split-series repair, combinable Budget Review filters, global search, and data-health scanning.
 
 
 ### v2-205

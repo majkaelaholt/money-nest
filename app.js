@@ -1,5 +1,5 @@
 const STORAGE_KEY = "moneyNest.v2.113";
-const APP_VERSION = "2-350";
+const APP_VERSION = "2-351";
 const CURRENT_SCHEMA_VERSION = 230;
 const UI_PREFS_KEY = `${STORAGE_KEY}.uiPrefs`;
 
@@ -6932,6 +6932,258 @@ function openUnbudgetedBudgetDetail(){
   if(!modal.open) modal.showModal();
 }
 window.openUnbudgetedBudgetDetail=openUnbudgetedBudgetDetail;
+
+// v2-351: Smart Contribution Split. A rule is saved per owner, but approval is
+// per MONTH. The underlying recurring cadence is never rewritten with one
+// month's amounts. Only the matching original recurrence dates get overrides.
+const SMART_SPLIT_DEFAULTS=Object.freeze({includeSavings:false,includeKlarna:true,includeOneTime:true,includeDebtPayments:true,includeOtherTransfers:false});
+let smartSplitDraft=null;
+function smartSplitSaved(owner){return data.settings?.smartContributionSplits?.[owner] || null;}
+function smartSplitJointAccounts(){return new Set((data.accounts||[]).filter(a=>a.owner==="Joint" && /checking|cash/i.test(String(a.name||""))).map(a=>a.id));}
+function smartSplitSeries(owner){
+  const joint=smartSplitJointAccounts();
+  return (data.transactions||[]).filter(tx=>isRecurring(tx)&&tx.type==="transfer"&&joint.has(tx.transferToAccountId)&&accountById(tx.accountId)?.owner===owner && !tx.billArchived);
+}
+function smartSplitSourceId(tx){return String(tx?.originalId||tx?.id||"");}
+function smartSplitCents(v){return Math.max(0,Math.round(Number(v||0)*100));}
+function smartSplitTargetDefault(owner,month,ids){
+  const range=budgetMonthRange(month);
+  const wanted=new Set(ids);
+  return Math.round(expandedTransactions(range.end).filter(tx=>wanted.has(smartSplitSourceId(tx)) && tx.date>=range.start && tx.date<=range.end).reduce((sum,tx)=>sum+Number(tx.amount||0),0)*100)/100;
+}
+function smartSplitLoadOwner(owner,month=budgetReviewMonth){
+  const saved=smartSplitSaved(owner);
+  const series=smartSplitSeries(owner);
+  const selected=saved?.seriesIds?.filter(id=>series.some(tx=>tx.id===id)) || series.filter(tx=>/\bto joint\b/i.test(tx.title||"")).map(tx=>tx.id);
+  smartSplitDraft={owner,month,target:saved ? String(saved.target) : String(smartSplitTargetDefault(owner,month,selected)),rounding:Number(saved?.rounding||0),
+    seriesIds:selected,excludedSourceIds:[...(saved?.excludedSourceIds||[])],
+    includeSavings:saved?.includeSavings??SMART_SPLIT_DEFAULTS.includeSavings,
+    includeKlarna:saved?.includeKlarna??SMART_SPLIT_DEFAULTS.includeKlarna,
+    includeOneTime:saved?.includeOneTime??SMART_SPLIT_DEFAULTS.includeOneTime,
+    includeDebtPayments:saved?.includeDebtPayments??SMART_SPLIT_DEFAULTS.includeDebtPayments,
+    includeOtherTransfers:saved?.includeOtherTransfers??SMART_SPLIT_DEFAULTS.includeOtherTransfers};
+}
+function smartSplitIsSavings(tx){
+  const destination=accountById(tx.transferToAccountId);
+  return tx.categoryId==="savings" || (destination && (/savings|\bhsa\b/i.test(destination.name||"") || ["savings","hsa"].includes(destination.type)));
+}
+function smartSplitExpenseEligible(tx,draft){
+  if(!tx || !["expense","transfer"].includes(tx.type) || Number(tx.amount)<=0) return false;
+  // The user's personal checking account must pay it. Card charges without a
+  // cash-account route are intentionally not added on top of debt payments.
+  if(accountById(tx.accountId)?.owner!==draft.owner || !["cash","checking", "savings"].includes(accountById(tx.accountId)?.type||"cash")) return false;
+  if(tx.categoryId==="klarna" && !draft.includeKlarna)return false;
+  if(tx.type==="transfer"){
+    if(smartSplitJointAccounts().has(tx.transferToAccountId)) return false; // any joint contribution, not only selected series
+    if(smartSplitIsSavings(tx)) return draft.includeSavings;
+    const debt=debtById(tx.linkedDebtId||tx.debtAccountId);
+    if(!debt && ["credit-card-payment","loan-payment","medical"].includes(tx.categoryId||"") && !tx.transferToAccountId)return draft.includeDebtPayments;
+    if(debt){
+      if(/klarna|pay later/i.test(`${debt.type||""} ${debt.company||""} ${tx.categoryId||""}`)) return draft.includeKlarna;
+      return draft.includeDebtPayments;
+    }
+    return draft.includeOtherTransfers;
+  }
+  if(tx.categoryId==="banking" || tx.categoryId==="credit-card-payment") return false;
+  if(!draft.includeOneTime){
+    const source=(data.transactions||[]).find(row=>row.id===smartSplitSourceId(tx));
+    if(!source || !isRecurring(source)) return false;
+  }
+  return true;
+}
+function smartSplitAllocate(available,targetCents,step=0){
+  // Water-fill the richest paycheck first. Lower-bound each contribution at $0.
+  // Dollars are stored as INTEGER CENTS to preserve the requested monthly sum.
+  const capacities=available.map(v=>Math.max(0,Math.floor(v)));
+  const capacity=capacities.reduce((a,b)=>a+b,0);
+  const spend=Math.min(Math.max(0,Math.floor(targetCents)),capacity);
+  if(!capacities.length) return {amounts:[],unfunded:spend};
+  let lo=0,hi=Math.max(...capacities);
+  for(let i=0;i<55;i++){
+    const mid=(lo+hi)/2;
+    if(capacities.reduce((sum,a)=>sum+Math.max(0,a-mid),0)>spend) lo=mid;
+    else hi=mid;
+  }
+  const raw=capacities.map(a=>Math.max(0,a-hi));
+  let amounts=raw.map(v=>Math.floor(v));
+  let remaining=spend-amounts.reduce((a,b)=>a+b,0);
+  const order=raw.map((value,i)=>({i,frac:value-Math.floor(value),capacity:capacities[i]})).sort((a,b)=>b.frac-a.frac||b.capacity-a.capacity);
+  for(const entry of order){if(remaining<=0)break;if(amounts[entry.i]<entry.capacity){amounts[entry.i]++;remaining--;}}
+  if(step>=500){
+    // Keep rounded paychecks at $5/$10 wherever possible; ONE balancing row
+    // may carry the cents remainder when the monthly target isn't divisible.
+    const increment=Math.round(step);
+    const rounded=amounts.map((a,i)=>Math.min(Math.floor(capacities[i]/increment)*increment,Math.round(a/increment)*increment));
+    let delta=spend-rounded.reduce((a,b)=>a+b,0);
+    let guard=0;
+    while(Math.abs(delta)>=increment && guard++<20000){
+      let candidate=-1,best=Infinity;
+      for(let i=0;i<rounded.length;i++){
+        const next=rounded[i]+(delta>0?increment:-increment);
+        if(next<0||next>capacities[i])continue;
+        const penalty=(next-amounts[i])**2-(rounded[i]-amounts[i])**2;
+        if(penalty<best){best=penalty;candidate=i;}
+      }
+      if(candidate<0)break;
+      rounded[candidate]+=delta>0?increment:-increment;
+      delta+=delta>0?-increment:increment;
+    }
+    // If every paycheck has less than one rounding step of headroom, fall back
+    // to precise cents rather than silently missing the monthly target.
+    if(delta){
+      const possible=rounded.map((v,i)=>({i,room:capacities[i]-v,delta:Math.abs(v-amounts[i])})).filter(v=>delta>0?v.room>=delta:rounded[v.i]>=-delta).sort((a,b)=>a.delta-b.delta||b.room-a.room);
+      if(possible.length){rounded[possible[0].i]+=delta;delta=0;}
+    }
+    if(delta===0)amounts=rounded;
+  }
+  return {amounts,unfunded:Math.max(0,targetCents-capacity)};
+}
+function smartSplitFingerprint(snapshot){
+  const source=JSON.stringify(snapshot);
+  let hash=2166136261;
+  for(let i=0;i<source.length;i++)hash=Math.imul(hash^source.charCodeAt(i),16777619)>>>0;
+  return `${source.length}:${hash.toString(16)}`;
+}
+function smartSplitPreview(draft){
+  const range=budgetMonthRange(draft.month);
+  const future=toISO(addDays(parseDate(range.end),50));
+  const all=expandedTransactions(future);
+  const owned=(data.accounts||[]).filter(a=>a.owner===draft.owner && a.paycheckAccount).map(a=>a.id);
+  if(!owned.length)owned.push(...(data.accounts||[]).filter(a=>a.owner===draft.owner && /checking/i.test(a.name)).map(a=>a.id));
+  const uniquePay=new Map();
+  all.filter(tx=>tx.type==="paycheck"&&owned.includes(tx.accountId)&&tx.date>=range.start).forEach(tx=>{
+    const key=`${tx.accountId}|${tx.date}`;
+    if(!uniquePay.has(key)|| (tx.status==="cleared" && uniquePay.get(key).status!=="cleared"))uniquePay.set(key,tx);
+  });
+  const paychecks=[...uniquePay.values()].sort((a,b)=>a.date.localeCompare(b.date));
+  const inMonth=paychecks.filter(tx=>tx.date<=range.end);
+  const warnings=[];
+  if(!inMonth.length)warnings.push(`No ${draft.owner} paychecks found in ${range.label}.`);
+  if(inMonth.some(pay=>!paychecks.some(p=>p.date>pay.date)))warnings.push("At least one next payday is missing; pay-period bills cannot be assigned reliably.");
+  const chosen=new Set(draft.seriesIds);
+  const contributionRows=all.filter(tx=>chosen.has(smartSplitSourceId(tx))&&tx.date>=range.start&&tx.date<=range.end && tx.type==="transfer");
+  const allBills=[];
+  const rows=inMonth.map((pay)=>{
+    const next=paychecks.find(p=>p.date>pay.date);
+    const until=next?.date||future;
+    const linked=contributionRows.filter(tx=>tx.date>=pay.date && tx.date<until);
+    const expenses=all.filter(tx=>tx.date>=pay.date && tx.date<until && smartSplitExpenseEligible(tx,draft))
+      .map(tx=>({...tx,sourceId:smartSplitSourceId(tx),selected:!draft.excludedSourceIds.includes(smartSplitSourceId(tx))}));
+    const totalExpense=smartSplitCents(expenses.filter(tx=>tx.selected).reduce((s,tx)=>s+Number(tx.amount||0),0));
+    const paycheckIncome=smartSplitCents(pay.amount);
+    const locked=linked.some(tx=>tx.status==="cleared");
+    const lockedCents=locked?smartSplitCents(linked[0]?.amount):0;
+    allBills.push(...expenses.map(tx=>({...tx,payDate:pay.date})));
+    return {pay,until,linked,expenses,locked,lockedCents,income:paycheckIncome,bills:totalExpense,available:paycheckIncome-totalExpense,proposed:0};
+  });
+  if(!draft.seriesIds.length)warnings.push("Select the recurring contribution series you want the rule to manage.");
+  if(rows.some(row=>row.linked.length!==1))warnings.push("Each paycheck must match exactly one selected recurring Joint transfer. Review your contribution series and their dates.");
+  if(contributionRows.length!==rows.reduce((sum,row)=>sum+row.linked.length,0))warnings.push("Some selected Joint transfers fall outside their matching paycheck period.");
+  if(rows.some(row=>row.locked && row.lockedCents>row.available))warnings.push("A cleared Joint contribution exceeds the income left after that paycheck’s selected bills.");
+  if(rows.some(row=>row.available<0))warnings.push("At least one paycheck's personal bills exceed its income, even before contributing to Joint.");
+  const target=smartSplitCents(draft.target);
+  const lockedTotal=rows.reduce((s,row)=>s+row.lockedCents,0);
+  if(lockedTotal>target)warnings.push("Cleared contributions already exceed the selected monthly target.");
+  const editable=rows.filter(row=>!row.locked);
+  const remaining=Math.max(0,target-lockedTotal);
+  const alloc=smartSplitAllocate(editable.map(row=>row.available),remaining,Number(draft.rounding)||0);
+  editable.forEach((row,index)=>row.proposed=alloc.amounts[index]||0);
+  rows.filter(row=>row.locked).forEach(row=>row.proposed=row.lockedCents);
+  if(alloc.unfunded>0)warnings.push(`Monthly target exceeds available paycheck income after selected bills by ${money(alloc.unfunded/100)}.`);
+  const proposedTotal=rows.reduce((sum,row)=>sum+row.proposed,0);
+  if(proposedTotal!==target)warnings.push(`Could only allocate ${money(proposedTotal/100)} of the ${money(target/100)} target.`);
+  const signature=smartSplitFingerprint({month:draft.month,owner:draft.owner,target,rounding:Number(draft.rounding)||0,chosen:[...chosen].sort(),
+    options:Object.fromEntries(Object.keys(SMART_SPLIT_DEFAULTS).map(k=>[k,!!draft[k]])),excluded:[...draft.excludedSourceIds].sort(),
+    pay:rows.map(row=>[row.pay.date,row.income,row.pay.originalDate||row.pay.date,row.until,row.linked.map(tx=>[smartSplitSourceId(tx),tx.originalDate||tx.date,tx.status]),row.expenses.filter(tx=>tx.selected).map(tx=>[tx.sourceId,tx.date,smartSplitCents(tx.amount)])])});
+  const approved=smartSplitSaved(draft.owner)?.approvedMonths?.[draft.month];
+  const approvedAmountsMatch=!!approved && rows.every(row=>row.linked.length===1 && smartSplitCents(row.linked[0].amount)===Number(approved.allocations?.[row.linked[0].originalDate||row.linked[0].date] ?? -1));
+  return {rows,allBills,warnings,target,proposedTotal,signature,approved,approvedAmountsMatch,valid:!warnings.length};
+}
+function smartSplitCommit(draft,preview,approve=false){
+  const old=smartSplitSaved(draft.owner)||{};
+  const record={...old,seriesIds:[...draft.seriesIds],target:Number(draft.target),rounding:Number(draft.rounding)||0,
+    excludedSourceIds:[...draft.excludedSourceIds],approvedMonths:{...(old.approvedMonths||{})}};
+  Object.keys(SMART_SPLIT_DEFAULTS).forEach(k=>record[k]=!!draft[k]);
+  if(approve){
+    const allocations={};
+    preview.rows.forEach(row=>{
+      const occurrence=row.linked[0];
+      const source=(data.transactions||[]).find(tx=>tx.id===smartSplitSourceId(occurrence));
+      const date=occurrence.originalDate||occurrence.date;
+      if(!source)return;
+      allocations[date]=row.proposed;
+      if(row.locked)return;
+      source.occurrenceOverrides ||= {};
+      source.occurrenceOverrides[date]={...(source.occurrenceOverrides[date]||{}),amount:row.proposed/100};
+    });
+    record.approvedMonths[draft.month]={approvedAt:new Date().toISOString(),fingerprint:preview.signature,target:preview.target,allocations};
+  }
+  data.settings ||= {};
+  data.settings.smartContributionSplits ||= {};
+  data.settings.smartContributionSplits[draft.owner]=record;
+  invalidateExpandedTransactionsCache();
+  return record;
+}
+function smartSplitSaveRule(approve=false){
+  if(!smartSplitDraft)return;
+  const draft=smartSplitDraft;
+  if(!/^\d{4}-\d{2}$/.test(draft.month)||!Number.isFinite(Number(draft.target))||Number(draft.target)<0||!/^\d+(\.\d{1,2})?$/.test(String(draft.target))) {alert("Enter a valid monthly target with up to two decimal places.");return;}
+  const preview=smartSplitPreview(draft);
+  if(approve && !preview.valid){alert(`Cannot apply contributions yet:\n\n${preview.warnings.join("\n")}`);return;}
+  if(approve && preview.approved && !confirm(`Replace the previously approved ${draft.month} amounts for ${draft.owner}? Cleared payments will remain unchanged.`))return;
+  smartSplitCommit(draft,preview,approve);
+  const saved=saveData();
+  if(!saved)return;
+  if(approve)alert(`${draft.owner}'s ${draft.month} contributions approved. Only this month's recurring occurrences were adjusted. Future months still require their own approval.`);
+  else alert("Smart contribution preferences saved. No transactions changed.");
+  renderSmartSplitModal();
+}
+function renderSmartSplitModal(){
+  const modal=document.getElementById("smartContributionModal"),content=document.getElementById("smartContributionContent");
+  if(!modal||!content||!smartSplitDraft)return;
+  const d=smartSplitDraft;
+  const series=smartSplitSeries(d.owner),p=smartSplitPreview(d);
+  const approval=p.approved ? (p.approved.fingerprint!==p.signature||!p.approvedAmountsMatch ? '<span class="smart-split-warning">Recalculation available — inputs or applied amounts have changed since approval.</span>' : '<span class="smart-split-ok">Approved for this month ✓</span>') : '<span class="hint">Not approved for this month</span>';
+  content.innerHTML=`<div class="smart-split-controls">
+    <label>Person<select onchange="smartSplitChange('owner',this.value)"><option value="Mak" ${d.owner==="Mak"?"selected":""}>Mak</option><option value="Ty" ${d.owner==="Ty"?"selected":""}>Ty</option></select></label>
+    <label>Contribution month<input type="month" value="${escapeAttr(d.month)}" onchange="smartSplitChange('month',this.value)"></label>
+    <label>Monthly Joint target ($)<input type="number" min="0" step="0.01" value="${escapeAttr(d.target)}" onchange="smartSplitChange('target',this.value)"></label>
+    <label>Round contributions<select onchange="smartSplitChange('rounding',this.value)"><option value="0" ${!d.rounding?"selected":""}>Exact cents</option><option value="500" ${d.rounding===500?"selected":""}>Nearest $5</option><option value="1000" ${d.rounding===1000?"selected":""}>Nearest $10</option></select></label>
+  </div>
+  <details class="smart-split-options" open><summary><b>Recurring Joint transfers to manage</b><small>${d.seriesIds.length} selected</small></summary><div class="smart-split-checks">${series.map(tx=>`<label><input type="checkbox" data-id="${escapeAttr(tx.id)}" ${d.seriesIds.includes(tx.id)?"checked":""} onchange="smartSplitToggleSeries(this.dataset.id,this.checked)"><span>${escapeAttr(tx.title)} • ${escapeAttr(accountById(tx.accountId)?.name||"")} • ${escapeAttr(recurrenceDescription(tx))}</span></label>`).join("")||'<p class="hint">No recurring transfers to Joint are configured for this person. Create the appropriate series in Calendar first.</p>'}</div></details>
+  <details class="smart-split-options"><summary><b>Which personal expenses count?</b><small>Choose by type, then exclude individual bills below</small></summary><div class="smart-split-checks">${[
+    ["includeDebtPayments","Credit card and loan payments (cash leaving checking)"],["includeKlarna","Klarna / Buy Now Pay Later payments"],["includeSavings","Savings and HSA contributions"],
+    ["includeOneTime","One-time expenses"],["includeOtherTransfers","Other personal cash transfers (not Joint contributions)"]].map(([key,label])=>`<label><input type="checkbox" ${d[key]?"checked":""} onchange="smartSplitChange('${key}',this.checked)"><span>${label}</span></label>`).join("")}</div><p class="hint">Joint contributions are always excluded. Card purchases without a checking-account withdrawal are excluded to avoid counting both a purchase and its card payment.</p></details>
+  <div class="smart-split-status">${approval}</div>
+  ${p.warnings.length?`<div class="smart-split-alert"><b>Review before applying</b>${p.warnings.map(w=>`<p>${escapeAttr(w)}</p>`).join("")}</div>`:""}
+  <div class="smart-split-summary"><div><small>Monthly target</small><b>${money(p.target/100)}</b></div><div><small>Suggested total</small><b>${money(p.proposedTotal/100)}</b></div><div><small>Paychecks</small><b>${p.rows.length}</b></div></div>
+  <div class="smart-split-table-wrap"><table class="smart-split-table"><thead><tr><th>Payday / covered through</th><th>Projected paycheck</th><th>Personal bills</th><th>Available</th><th>Current Joint</th><th>Suggested Joint</th><th>Leftover</th></tr></thead><tbody>${p.rows.map(row=>`<tr><td><b>${row.pay.date}</b><small>to ${row.until} (exclusive)</small>${row.locked?'<small>Cleared — locked</small>':''}</td><td>${money(row.income/100)}</td><td>${money(row.bills/100)}</td><td>${money(row.available/100)}</td><td>${money(row.linked.reduce((s,t)=>s+Number(t.amount||0),0))}</td><td><b>${money(row.proposed/100)}</b></td><td class="${row.available - row.proposed<0?'bad':''}">${money((row.available - row.proposed)/100)}</td></tr>`).join("")}</tbody></table></div>
+  <details class="smart-split-options"><summary><b>Review individual bills</b><small>${p.allBills.filter(tx=>tx.selected).length} included • by payday-to-next-payday period</small></summary><div class="smart-split-bills">${p.rows.map(row=>`<div class="smart-split-pay-bills"><b>Paycheck ${row.pay.date} — ${money(row.bills/100)} selected</b>${row.expenses.map(tx=>`<label><input type="checkbox" data-id="${escapeAttr(tx.sourceId)}" ${tx.selected?"checked":""} onchange="smartSplitToggleExpense(this.dataset.id,this.checked)"><span>${escapeAttr(tx.date)} · ${escapeAttr(tx.title)} <small>${escapeAttr(categoryById(tx.categoryId)?.name||tx.categoryId||"")}</small></span><b>${money(tx.amount)}</b></label>`).join("")||'<small>No selected personal bill candidates in this pay period.</small>'}</div>`).join("")}</div></details>
+  <p class="hint">Each paycheck covers its payment date through the day before the next payday, including bills in the next calendar month. Cleared Joint contributions stay locked. A month is never automatically applied: save your smart rule once, then preview and approve each month as needed.</p>
+  <div class="modal-actions"><button type="button" class="ghost" onclick="smartSplitSaveRule(false)">Save smart rule</button><button type="button" class="primary" ${p.valid?"":"disabled"} onclick="smartSplitSaveRule(true)">Approve ${escapeAttr(d.month)} contributions</button></div>`;
+}
+window.openSmartContributionSplit=()=>{
+  smartSplitLoadOwner(smartSplitDraft?.owner||"Mak",budgetReviewMonth);
+  renderSmartSplitModal();
+  const modal=document.getElementById("smartContributionModal");if(modal&&!modal.open)modal.showModal();
+};
+window.smartSplitChange=(key,value)=>{
+  if(!smartSplitDraft)return;
+  if(key==="owner"){smartSplitLoadOwner(value,smartSplitDraft.month);}
+  else smartSplitDraft[key]=key==="rounding"?Number(value):value;
+  renderSmartSplitModal();
+};
+window.smartSplitToggleSeries=(id,on)=>{
+  if(!smartSplitDraft)return;
+  smartSplitDraft.seriesIds=on?[...new Set([...smartSplitDraft.seriesIds,id])]:smartSplitDraft.seriesIds.filter(x=>x!==id);
+  renderSmartSplitModal();
+};
+window.smartSplitToggleExpense=(id,on)=>{
+  if(!smartSplitDraft)return;
+  smartSplitDraft.excludedSourceIds=on?smartSplitDraft.excludedSourceIds.filter(x=>x!==id):[...new Set([...smartSplitDraft.excludedSourceIds,id])];
+  renderSmartSplitModal();
+};
+window.smartSplitSaveRule=smartSplitSaveRule;
 
 function renderBudgetReview(){
   const el = document.getElementById("budgetReview");
@@ -14816,6 +15068,64 @@ function runMoneyNestRegressionTests(options={}){
   };
 
   try{
+    results.push(regressionResult("Smart contribution split uses actual pay periods and never copies an approved month",()=>{
+      const mak={id:"mak",name:"Mak Checking",owner:"Mak",type:"cash",startingBalance:0,paycheckAccount:true};
+      const joint={id:"joint",name:"Joint Checking",owner:"Joint",type:"cash",startingBalance:0};
+      const monthly=(id,date,title,amount,type,accountId,to="")=>({id,date,title,amount,type,accountId,transferToAccountId:to,status:"planned",categoryId:type==="paycheck"?"income":"utilities",recurrence:{type:"monthly",interval:1,weekendHandling:"none"},occurrenceOverrides:{}});
+      const ds=regressionDataset({accounts:[mak,joint],transactions:[
+        monthly("pay-7","2026-12-07","Mak Paycheck",1000,"paycheck","mak"),
+        monthly("pay-22","2026-12-22","Mak Paycheck",1000,"paycheck","mak"),
+        monthly("joint-7","2026-12-07","Mak to Joint",350,"transfer","mak","joint"),
+        monthly("joint-22","2026-12-22","Mak to Joint",350,"transfer","mak","joint"),
+        {id:"dec-bill",date:"2026-12-09",title:"Car bill",amount:100,type:"expense",accountId:"mak",status:"planned",categoryId:"utilities",recurrence:{type:"none"}},
+        {id:"jan-bill",date:"2027-01-03",title:"Next-month bill",amount:300,type:"expense",accountId:"mak",status:"planned",categoryId:"utilities",recurrence:{type:"none"}},
+        {id:"card-only",date:"2026-12-24",title:"Card purchase",amount:900,type:"expense",accountId:"",debtAccountId:"c1",status:"planned",categoryId:"utilities",recurrence:{type:"none"}}
+      ]});
+      setSynthetic(ds,false);
+      const draft={owner:"Mak",month:"2026-12",target:"800",rounding:0,seriesIds:["joint-7","joint-22"],excludedSourceIds:[],...SMART_SPLIT_DEFAULTS};
+      const preview=smartSplitPreview(draft);
+      regressionAssert(preview.valid && preview.rows.length===2,`December pay periods not found: ${preview.warnings.join(";")}`);
+      regressionAssert(preview.rows[0].bills===10000 && preview.rows[1].bills===30000,"Bills were not assigned payday-to-next-payday across months, or card charges were double-counted");
+      regressionAssert(preview.rows[0].proposed===50000&&preview.rows[1].proposed===30000,"Contributions did not equalize leftovers");
+      regressionAssert(preview.rows.every(row=>row.available-row.proposed===40000),"Leftovers not equal");
+      smartSplitCommit(draft,preview,true);
+      const dec=expandedTransactions("2026-12-31").filter(tx=>tx.title==="Mak to Joint" && tx.date.startsWith("2026-12"));
+      regressionAssert(dec.some(tx=>tx.amount===500)&&dec.some(tx=>tx.amount===300),"December approvals were not applied to recurring occurrences");
+      const jan=expandedTransactions("2027-01-31").filter(tx=>tx.title==="Mak to Joint" && tx.date.startsWith("2027-01"));
+      regressionAssert(jan.length===2 && jan.every(tx=>tx.amount===350),"December's approved amounts leaked into January");
+      const later=smartSplitPreview({...draft,month:"2027-01"});
+      regressionAssert(later.rows[0].bills===0 && later.rows[1].bills===0,"December's cross-month bill leaked into January allocation");
+      regressionAssert(later.valid && !later.approved && later.proposedTotal===80000,"January did not get its own independent proposal");
+      regressionAssert(smartSplitPreview(draft).approvedAmountsMatch,"Approved values weren't recognized on revisit");
+      const normalized=normalizeData(JSON.parse(JSON.stringify(ds)));
+      regressionAssert(normalized.settings.smartContributionSplits.Mak.approvedMonths["2026-12"].target===80000,"Approval record lost in JSON round trip");
+      ds.transactions.find(tx=>tx.id==="dec-bill").amount=150;
+      invalidateExpandedTransactionsCache();
+      regressionAssert(smartSplitPreview(draft).approved.fingerprint!==smartSplitPreview(draft).signature,"A changed bill failed to trigger recalculation available");
+      return "Cross-month bills, equal leftovers, occurrence-only approval and JSON backup verified";
+    }));
+
+    results.push(regressionResult("Smart split protects cleared payments, rounding and insufficient funds",()=>{
+      const precise=smartSplitAllocate([90000,150000],80000,0);
+      regressionAssert(precise.amounts.join(",")==="10000,70000","Water-fill didn't equalize two uneven paychecks");
+      const rounded=smartSplitAllocate([100000,100000,100000],100505,500);
+      regressionAssert(rounded.amounts.reduce((a,b)=>a+b,0)===100505,"$5 rounding lost cents from the monthly target");
+      regressionAssert(rounded.amounts.filter(v=>v%500!==0).length<=1,"More than one balancing row broke $5 rounding");
+      const under=smartSplitAllocate([5000,6000],12000,0);
+      regressionAssert(under.unfunded===1000&&under.amounts.every(v=>v>=0),"Unfunded amount or no-negative-contribution constraint incorrect");
+      const ds=regressionDataset({accounts:[{id:"mak",name:"Mak Checking",type:"cash",owner:"Mak",paycheckAccount:true},{id:"joint",name:"Joint Checking",type:"cash",owner:"Joint"}],transactions:[
+        {id:"pay",date:"2027-01-01",title:"Mak Paycheck",amount:1000,type:"paycheck",status:"planned",accountId:"mak",recurrence:{type:"weekly",weekday:5,interval:1}},
+        {id:"to-joint",date:"2027-01-01",title:"Mak to Joint",amount:100,type:"transfer",status:"cleared",accountId:"mak",transferToAccountId:"joint",recurrence:{type:"weekly",weekday:5,interval:1}},
+      ]});
+      setSynthetic(ds,false);
+      const draft={owner:"Mak",month:"2027-01",target:"300",rounding:0,seriesIds:["to-joint"],excludedSourceIds:[],...SMART_SPLIT_DEFAULTS};
+      const preview=smartSplitPreview(draft);
+      regressionAssert(preview.rows.length>1 && preview.rows[0].locked && preview.rows[0].proposed===10000,"Cleared contribution not locked at actual paid amount");
+      smartSplitCommit(draft,preview,true);
+      regressionAssert(ds.transactions.find(tx=>tx.id==="to-joint").amount===100,"Cleared source occurrence was rewritten");
+      return "Negative/funding bounds, rounded sum, and cleared occurrence lock verified";
+    }));
+
     results.push(regressionResult("App theme Adjusted label compares colors with reset baseline",()=>{
       const ds=regressionDataset();
       ds.settings.appearance={paletteId:"rose",paletteOverrides:{},paletteResetDefaults:{}};

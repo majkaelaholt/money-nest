@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>Money Nest</title>
-  <link rel="stylesheet" href="styles.css?v=2-350"/>
+  <link rel="stylesheet" href="styles.css?v=2-351"/>
 
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -187,7 +187,7 @@
               <h3>Budget review</h3>
               <p class="hint">See how the month went, what went over budget, and where the money actually went.</p>
             </div>
-            <div class="budget-head-actions"><button class="ghost small" type="button" onclick="openCardSpending()">💳 Card spending</button><button class="ghost small" id="editBudgetsBtn" type="button">Edit budgets</button></div>
+            <div class="budget-head-actions"><button class="ghost small" type="button" onclick="openSmartContributionSplit()">🧠 Smart contribution split</button><button class="ghost small" type="button" onclick="openCardSpending()">💳 Card spending</button><button class="ghost small" id="editBudgetsBtn" type="button">Edit budgets</button></div>
           </div>
           <div id="budgetPresetBar" class="budget-preset-bar"></div><div id="budgetReview" class="budget-review"></div>
         </div>
@@ -876,6 +876,17 @@
     </div>
   </dialog>
 
+  <dialog id="smartContributionModal" class="smart-split-modal">
+    <div class="modal-card smart-split-card">
+      <div class="panel-head">
+        <div><h3>🧠 Smart Contribution Split</h3><p class="hint">Balance personal bills and Joint contributions across each paycheck. Review and approve one month at a time.</p></div>
+        <button class="icon-btn" type="button" aria-label="Close" onclick="document.getElementById('smartContributionModal').close()">×</button>
+      </div>
+      <div id="smartContributionContent" class="smart-split-content" aria-live="polite"></div>
+      <div class="modal-actions"><button class="ghost" type="button" onclick="document.getElementById('smartContributionModal').close()">Close</button></div>
+    </div>
+  </dialog>
+
   <dialog id="cardSpendingModal" class="budget-detail-modal card-spending-modal">
     <div class="modal-card budget-detail-card">
       <div class="panel-head">
@@ -960,7 +971,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=2-350"></script>
+  <script src="app.js?v=2-351"></script>
   <dialog id="globalSearchModal" class="global-search-modal">
     <div class="global-search-shell">
       <div class="modal-head"><div><h3>🔎 Search Money Nest</h3><p class="hint">Transactions, merchants, categories, accounts, amounts, and dates.</p></div><button class="icon-btn" onclick="document.getElementById('globalSearchModal').close()">×</button></div>
