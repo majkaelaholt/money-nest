@@ -7764,3 +7764,8 @@ body:not(.money-nest-view-calendar) .topbar .global-search-btn{
 .smart-split-content .modal-actions{margin-top:0;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 @media(max-width:800px){.smart-split-card{padding:15px}.smart-split-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.smart-split-checks{grid-template-columns:1fr}.smart-split-summary b{font-size:1rem}}
 @media(max-width:430px){.smart-split-modal{width:calc(100vw - 12px);max-height:94dvh}.smart-split-card{max-height:94dvh;padding:13px}.smart-split-summary{grid-template-columns:1fr 1fr}.smart-split-summary>div:last-child{grid-column:1/-1}.smart-split-content .modal-actions button{flex:1}}
+
+/* v2-352: Automatic Smart Split mode controls */
+.smart-split-auto{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;border:1px solid var(--line,#ccc);border-radius:14px;background:var(--panel2,#fff);padding:13px}
+.smart-split-auto>div{flex:1 1 320px;min-width:0}.smart-split-auto p{margin:6px 0}.smart-split-auto button{flex:0 1 auto;max-width:100%;white-space:normal;text-align:center}
+@media(max-width:700px){.smart-split-auto{gap:10px}.smart-split-auto button{width:100%}}

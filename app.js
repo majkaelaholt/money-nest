@@ -1,5 +1,5 @@
 const STORAGE_KEY = "moneyNest.v2.113";
-const APP_VERSION = "2-351";
+const APP_VERSION = "2-352";
 const CURRENT_SCHEMA_VERSION = 230;
 const UI_PREFS_KEY = `${STORAGE_KEY}.uiPrefs`;
 
@@ -3607,10 +3607,13 @@ function expandedTransactions(untilISO){
   expandedTransactionsCacheStats.misses += 1;
 
   const out = [];
-  const until = parseDate(untilISO);
+  const hasAutomaticSplit = !!(data.settings?.smartContributionSplits &&
+    Object.values(data.settings.smartContributionSplits).some(rule=>rule?.autoApply));
+  const projectedCutoff = hasAutomaticSplit ? toISO(addDays(parseDate(untilISO), 50)) : untilISO;
+  const until = parseDate(projectedCutoff);
 
   data.transactions.forEach(tx => {
-    const generationUntil = recurrenceGenerationUntil(tx, untilISO);
+    const generationUntil = recurrenceGenerationUntil(tx, projectedCutoff);
     // Preserve historical behavior: even a malformed/legacy series whose end
     // date predates its saved base row still exposes that saved base row.
     const baseOccurrence = materializeRecurrenceOccurrence(tx, tx.date, {
@@ -3639,7 +3642,7 @@ function expandedTransactions(untilISO){
         // moved backward. Do not leak ordinary future occurrences past the
         // caller's requested cutoff.
         const isLookAheadOccurrence = cursor > until;
-        const landsByRequestedCutoff = generatedOccurrence && generatedOccurrence.date <= untilISO;
+        const landsByRequestedCutoff = generatedOccurrence && generatedOccurrence.date <= projectedCutoff;
         if(generatedOccurrence && (!isLookAheadOccurrence || landsByRequestedCutoff) && (!tx.billArchived || generatedOccurrence.status === "cleared")) out.push(generatedOccurrence);
       }
 
@@ -3647,7 +3650,13 @@ function expandedTransactions(untilISO){
     }
   });
 
-  const sorted=out.sort((a,b)=>a.date.localeCompare(b.date));
+  let sorted=out.sort((a,b)=>a.date.localeCompare(b.date));
+  if(hasAutomaticSplit){
+    // No finance data is written here. Dynamic planned amounts are recalculated
+    // from source transactions each time an expanded forecast is invalidated.
+    applyAutomaticSmartContributions(sorted, untilISO);
+    sorted=sorted.filter(tx=>tx.date<=untilISO);
+  }
   if(cacheBucket) cacheBucket.set(cacheKey, sorted);
   return cloneExpandedTransactionRows(sorted);
 }
@@ -6951,6 +6960,39 @@ function smartSplitTargetDefault(owner,month,ids){
   const wanted=new Set(ids);
   return Math.round(expandedTransactions(range.end).filter(tx=>wanted.has(smartSplitSourceId(tx)) && tx.date>=range.start && tx.date<=range.end).reduce((sum,tx)=>sum+Number(tx.amount||0),0)*100)/100;
 }
+function smartSplitDraftForMonth(owner,month,rule=smartSplitSaved(owner)){
+  if(!rule)return null;
+  return {owner,month,target:String(rule.target),rounding:Number(rule.rounding||0),
+    seriesIds:[...(rule.seriesIds||[])],excludedSourceIds:[...(rule.excludedSourceIds||[])],
+    ...Object.fromEntries(Object.entries(SMART_SPLIT_DEFAULTS).map(([key,defaultValue])=>[key,rule[key]??defaultValue]))};
+}
+// Apply the saved automatic rule to forecast rows only. There is no finite
+// "apply all months" batch: later months are computed on demand using their
+// own paychecks and payday-to-next-payday bills. Manual approved months and
+// non-editable occurrences remain protected.
+function applyAutomaticSmartContributions(rows,untilISO){
+  const rules=data.settings?.smartContributionSplits||{};
+  const currentMonth=todayISO().slice(0,7);
+  for(const [owner,rule] of Object.entries(rules)){
+    if(!rule?.autoApply || !Array.isArray(rule.seriesIds) || !rule.seriesIds.length)continue;
+    const allowed=new Set(rule.seriesIds);
+    const firstMonth=[rule.autoFromMonth||currentMonth,currentMonth].sort().at(-1);
+    const months=[...new Set(rows.filter(tx=>allowed.has(smartSplitSourceId(tx)) && tx.type==="transfer" && tx.status!=="cleared" && tx.date<=untilISO && tx.date.slice(0,7)>=firstMonth).map(tx=>tx.date.slice(0,7)))].sort();
+    for(const month of months){
+      if(rule.approvedMonths?.[month]) continue; // Month explicitly approved/frozen by user.
+      const draft=smartSplitDraftForMonth(owner,month,rule);
+      const preview=smartSplitPreview(draft,rows,{automatic:true});
+      if(!preview.valid) continue; // Never force an unaffordable or unmatched split.
+      for(const pay of preview.rows){
+        if(pay.locked || pay.linked.length!==1)continue;
+        // Only the expanded temporary occurrence gets the calculated amount.
+        // Base monthly recurring amounts and stored occurrenceOverrides stay put.
+        pay.linked[0].amount=pay.proposed/100;
+        pay.linked[0].smartSplitAutomatic=true;
+      }
+    }
+  }
+}
 function smartSplitLoadOwner(owner,month=budgetReviewMonth){
   const saved=smartSplitSaved(owner);
   const series=smartSplitSeries(owner);
@@ -7044,10 +7086,10 @@ function smartSplitFingerprint(snapshot){
   for(let i=0;i<source.length;i++)hash=Math.imul(hash^source.charCodeAt(i),16777619)>>>0;
   return `${source.length}:${hash.toString(16)}`;
 }
-function smartSplitPreview(draft){
+function smartSplitPreview(draft, suppliedRows=null, options={}){
   const range=budgetMonthRange(draft.month);
   const future=toISO(addDays(parseDate(range.end),50));
-  const all=expandedTransactions(future);
+  const all=suppliedRows || expandedTransactions(future);
   const owned=(data.accounts||[]).filter(a=>a.owner===draft.owner && a.paycheckAccount).map(a=>a.id);
   if(!owned.length)owned.push(...(data.accounts||[]).filter(a=>a.owner===draft.owner && /checking/i.test(a.name)).map(a=>a.id));
   const uniquePay=new Map();
@@ -7071,7 +7113,15 @@ function smartSplitPreview(draft){
       .map(tx=>({...tx,sourceId:smartSplitSourceId(tx),selected:!draft.excludedSourceIds.includes(smartSplitSourceId(tx))}));
     const totalExpense=smartSplitCents(expenses.filter(tx=>tx.selected).reduce((s,tx)=>s+Number(tx.amount||0),0));
     const paycheckIncome=smartSplitCents(pay.amount);
-    const locked=linked.some(tx=>tx.status==="cleared");
+    const locked=linked.some(tx=>{
+      if(tx.status==="cleared")return true;
+      if(!options.automatic)return false;
+      // Respect already-past scheduled payments and individual edits. They
+      // remain fixed even when later projected bills/paychecks change.
+      const source=(data.transactions||[]).find(row=>row.id===smartSplitSourceId(tx));
+      const override=source?.occurrenceOverrides?.[tx.originalDate||tx.date];
+      return tx.date<todayISO() || (override && Object.prototype.hasOwnProperty.call(override,"amount"));
+    });
     const lockedCents=locked?smartSplitCents(linked[0]?.amount):0;
     allBills.push(...expenses.map(tx=>({...tx,payDate:pay.date})));
     return {pay,until,linked,expenses,locked,lockedCents,income:paycheckIncome,bills:totalExpense,available:paycheckIncome-totalExpense,proposed:0};
@@ -7134,33 +7184,67 @@ function smartSplitSaveRule(approve=false){
   smartSplitCommit(draft,preview,approve);
   const saved=saveData();
   if(!saved)return;
-  if(approve)alert(`${draft.owner}'s ${draft.month} contributions approved. Only this month's recurring occurrences were adjusted. Future months still require their own approval.`);
+  if(approve)alert(`${draft.owner}'s ${draft.month} contributions approved and frozen. ${smartSplitSaved(draft.owner)?.autoApply?'Automatic forecasts remain active for other future months.':'You can also turn on automatic future months in this window.'}`);
   else alert("Smart contribution preferences saved. No transactions changed.");
   renderSmartSplitModal();
 }
+function smartSplitSetAutomatic(on){
+  if(!smartSplitDraft)return;
+  const d=smartSplitDraft;
+  if(on){
+    if(!/^\d{4}-\d{2}$/.test(d.month)||!/^\d+(\.\d{1,2})?$/.test(String(d.target))){alert("Enter a valid monthly Joint target first.");return;}
+    const preview=smartSplitPreview(d);
+    if(!preview.valid){alert(`Cannot enable automatic contributions until this month's setup works:\n\n${preview.warnings.join("\n")}`);return;}
+    if(!confirm(`Enable automatic future contributions for ${d.owner} starting ${d.month}? Money Nest will recalculate each future month's planned transfers using that month's paychecks and bills. Cleared payments and manually approved months stay locked. No bank transfers will be made.`))return;
+    smartSplitCommit(d,preview,false);
+    const record=smartSplitSaved(d.owner);
+    record.autoApply=true;
+    record.autoFromMonth=d.month;
+  }else{
+    if(!confirm(`Turn off ${d.owner}'s automatic future contributions? Future unapproved forecasts will return to their original recurring amounts; cleared and manually approved payments stay unchanged.`))return;
+    const preview=smartSplitPreview(d);
+    smartSplitCommit(d,preview,false);
+    smartSplitSaved(d.owner).autoApply=false;
+  }
+  invalidateExpandedTransactionsCache();
+  if(!saveData())return;
+  renderSmartSplitModal();
+}
+window.smartSplitSetAutomatic=smartSplitSetAutomatic;
 function renderSmartSplitModal(){
   const modal=document.getElementById("smartContributionModal"),content=document.getElementById("smartContributionContent");
   if(!modal||!content||!smartSplitDraft)return;
   const d=smartSplitDraft;
+  const existingSections=[...content.querySelectorAll('details[data-smart-section]')];
+  const expandedSections=existingSections.length ? new Set(existingSections.filter(el=>el.open).map(el=>el.dataset.smartSection)) : new Set(["series"]);
+  const scrollSurface=modal.querySelector(".smart-split-card");
+  const priorScroll=scrollSurface?.scrollTop||0;
   const series=smartSplitSeries(d.owner),p=smartSplitPreview(d);
   const approval=p.approved ? (p.approved.fingerprint!==p.signature||!p.approvedAmountsMatch ? '<span class="smart-split-warning">Recalculation available — inputs or applied amounts have changed since approval.</span>' : '<span class="smart-split-ok">Approved for this month ✓</span>') : '<span class="hint">Not approved for this month</span>';
+  const autoRule=smartSplitSaved(d.owner);
+  const autoEnabled=!!autoRule?.autoApply;
+  const autoActiveMonth=autoEnabled && d.month >= (autoRule.autoFromMonth||"9999-12");
+  const futureStatus=autoEnabled ? `<span class="smart-split-ok">Automatic forecasts on from ${escapeAttr(autoRule.autoFromMonth||"")}. Future months recalculate independently.</span>` : `<span class="hint">Automatic future months are off.</span>`;
   content.innerHTML=`<div class="smart-split-controls">
     <label>Person<select onchange="smartSplitChange('owner',this.value)"><option value="Mak" ${d.owner==="Mak"?"selected":""}>Mak</option><option value="Ty" ${d.owner==="Ty"?"selected":""}>Ty</option></select></label>
     <label>Contribution month<input type="month" value="${escapeAttr(d.month)}" onchange="smartSplitChange('month',this.value)"></label>
     <label>Monthly Joint target ($)<input type="number" min="0" step="0.01" value="${escapeAttr(d.target)}" onchange="smartSplitChange('target',this.value)"></label>
     <label>Round contributions<select onchange="smartSplitChange('rounding',this.value)"><option value="0" ${!d.rounding?"selected":""}>Exact cents</option><option value="500" ${d.rounding===500?"selected":""}>Nearest $5</option><option value="1000" ${d.rounding===1000?"selected":""}>Nearest $10</option></select></label>
   </div>
-  <details class="smart-split-options" open><summary><b>Recurring Joint transfers to manage</b><small>${d.seriesIds.length} selected</small></summary><div class="smart-split-checks">${series.map(tx=>`<label><input type="checkbox" data-id="${escapeAttr(tx.id)}" ${d.seriesIds.includes(tx.id)?"checked":""} onchange="smartSplitToggleSeries(this.dataset.id,this.checked)"><span>${escapeAttr(tx.title)} • ${escapeAttr(accountById(tx.accountId)?.name||"")} • ${escapeAttr(recurrenceDescription(tx))}</span></label>`).join("")||'<p class="hint">No recurring transfers to Joint are configured for this person. Create the appropriate series in Calendar first.</p>'}</div></details>
-  <details class="smart-split-options"><summary><b>Which personal expenses count?</b><small>Choose by type, then exclude individual bills below</small></summary><div class="smart-split-checks">${[
+  <details data-smart-section="series" class="smart-split-options"><summary><b>Recurring Joint transfers to manage</b><small>${d.seriesIds.length} selected</small></summary><div class="smart-split-checks">${series.map(tx=>`<label><input type="checkbox" data-id="${escapeAttr(tx.id)}" ${d.seriesIds.includes(tx.id)?"checked":""} onchange="smartSplitToggleSeries(this.dataset.id,this.checked)"><span>${escapeAttr(tx.title)} • ${escapeAttr(accountById(tx.accountId)?.name||"")} • ${escapeAttr(recurrenceDescription(tx))}</span></label>`).join("")||'<p class="hint">No recurring transfers to Joint are configured for this person. Create the appropriate series in Calendar first.</p>'}</div></details>
+  <details data-smart-section="expense-types" class="smart-split-options"><summary><b>Which personal expenses count?</b><small>Choose by type, then exclude individual bills below</small></summary><div class="smart-split-checks">${[
     ["includeDebtPayments","Credit card and loan payments (cash leaving checking)"],["includeKlarna","Klarna / Buy Now Pay Later payments"],["includeSavings","Savings and HSA contributions"],
     ["includeOneTime","One-time expenses"],["includeOtherTransfers","Other personal cash transfers (not Joint contributions)"]].map(([key,label])=>`<label><input type="checkbox" ${d[key]?"checked":""} onchange="smartSplitChange('${key}',this.checked)"><span>${label}</span></label>`).join("")}</div><p class="hint">Joint contributions are always excluded. Card purchases without a checking-account withdrawal are excluded to avoid counting both a purchase and its card payment.</p></details>
-  <div class="smart-split-status">${approval}</div>
+  <section class="smart-split-auto"><div><b>Automatic future-month contributions</b><p class="hint">Approve this rule once to recalculate each future month automatically. January's amounts are never copied to February. Past or cleared contributions and explicitly approved months stay unchanged. Months that cannot meet your target keep their ordinary forecast and show a warning when reviewed.</p>${futureStatus}</div><button type="button" class="${autoEnabled?'ghost':'primary'}" onclick="smartSplitSetAutomatic(${autoEnabled?'false':'true'})">${autoEnabled?'Turn off automatic':'Approve rule & auto-update future months'}</button></section>
+  <div class="smart-split-status">${autoActiveMonth && !p.approved ? '<span class="smart-split-ok">Automatic calculation for this month (not manually frozen)</span>' : approval}</div>
   ${p.warnings.length?`<div class="smart-split-alert"><b>Review before applying</b>${p.warnings.map(w=>`<p>${escapeAttr(w)}</p>`).join("")}</div>`:""}
   <div class="smart-split-summary"><div><small>Monthly target</small><b>${money(p.target/100)}</b></div><div><small>Suggested total</small><b>${money(p.proposedTotal/100)}</b></div><div><small>Paychecks</small><b>${p.rows.length}</b></div></div>
   <div class="smart-split-table-wrap"><table class="smart-split-table"><thead><tr><th>Payday / covered through</th><th>Projected paycheck</th><th>Personal bills</th><th>Available</th><th>Current Joint</th><th>Suggested Joint</th><th>Leftover</th></tr></thead><tbody>${p.rows.map(row=>`<tr><td><b>${row.pay.date}</b><small>to ${row.until} (exclusive)</small>${row.locked?'<small>Cleared — locked</small>':''}</td><td>${money(row.income/100)}</td><td>${money(row.bills/100)}</td><td>${money(row.available/100)}</td><td>${money(row.linked.reduce((s,t)=>s+Number(t.amount||0),0))}</td><td><b>${money(row.proposed/100)}</b></td><td class="${row.available - row.proposed<0?'bad':''}">${money((row.available - row.proposed)/100)}</td></tr>`).join("")}</tbody></table></div>
-  <details class="smart-split-options"><summary><b>Review individual bills</b><small>${p.allBills.filter(tx=>tx.selected).length} included • by payday-to-next-payday period</small></summary><div class="smart-split-bills">${p.rows.map(row=>`<div class="smart-split-pay-bills"><b>Paycheck ${row.pay.date} — ${money(row.bills/100)} selected</b>${row.expenses.map(tx=>`<label><input type="checkbox" data-id="${escapeAttr(tx.sourceId)}" ${tx.selected?"checked":""} onchange="smartSplitToggleExpense(this.dataset.id,this.checked)"><span>${escapeAttr(tx.date)} · ${escapeAttr(tx.title)} <small>${escapeAttr(categoryById(tx.categoryId)?.name||tx.categoryId||"")}</small></span><b>${money(tx.amount)}</b></label>`).join("")||'<small>No selected personal bill candidates in this pay period.</small>'}</div>`).join("")}</div></details>
-  <p class="hint">Each paycheck covers its payment date through the day before the next payday, including bills in the next calendar month. Cleared Joint contributions stay locked. A month is never automatically applied: save your smart rule once, then preview and approve each month as needed.</p>
-  <div class="modal-actions"><button type="button" class="ghost" onclick="smartSplitSaveRule(false)">Save smart rule</button><button type="button" class="primary" ${p.valid?"":"disabled"} onclick="smartSplitSaveRule(true)">Approve ${escapeAttr(d.month)} contributions</button></div>`;
+  <details data-smart-section="bills" class="smart-split-options"><summary><b>Review individual bills</b><small>${p.allBills.filter(tx=>tx.selected).length} included • by payday-to-next-payday period</small></summary><div class="smart-split-bills">${p.rows.map(row=>`<div class="smart-split-pay-bills"><b>Paycheck ${row.pay.date} — ${money(row.bills/100)} selected</b>${row.expenses.map(tx=>`<label><input type="checkbox" data-id="${escapeAttr(tx.sourceId)}" ${tx.selected?"checked":""} onchange="smartSplitToggleExpense(this.dataset.id,this.checked)"><span>${escapeAttr(tx.date)} · ${escapeAttr(tx.title)} <small>${escapeAttr(categoryById(tx.categoryId)?.name||tx.categoryId||"")}</small></span><b>${money(tx.amount)}</b></label>`).join("")||'<small>No selected personal bill candidates in this pay period.</small>'}</div>`).join("")}</div></details>
+  <p class="hint">Paychecks cover payday through the day before the next payday, even across calendar months. Manually approving a month freezes its amounts. In automatic mode, planned contributions for later months recalculate whenever projections change; cleared or personally edited payments are protected. This never initiates a real bank transfer.</p>
+  <div class="modal-actions"><button type="button" class="ghost" onclick="smartSplitSaveRule(false)">Save smart rule</button><button type="button" class="primary" ${p.valid?"":"disabled"} onclick="smartSplitSaveRule(true)">Approve just ${escapeAttr(d.month)}</button></div>`;
+  content.querySelectorAll('details[data-smart-section]').forEach(el=>{el.open=expandedSections.has(el.dataset.smartSection);});
+  if(scrollSurface)scrollSurface.scrollTop=priorScroll;
 }
 window.openSmartContributionSplit=()=>{
   smartSplitLoadOwner(smartSplitDraft?.owner||"Mak",budgetReviewMonth);
@@ -15068,6 +15152,38 @@ function runMoneyNestRegressionTests(options={}){
   };
 
   try{
+    results.push(regressionResult("Automatic smart contributions recalculate future months and preserve manual approvals",()=>{
+      const accounts=[{id:"mak",name:"Mak Checking",owner:"Mak",type:"cash",paycheckAccount:true},{id:"joint",name:"Joint Checking",owner:"Joint",type:"cash"}];
+      const monthly=(id,date,amount,type,to="")=>({id,date,title:id,amount,type,accountId:"mak",transferToAccountId:to,status:"planned",recurrence:{type:"monthly",interval:1,weekendHandling:"none"},occurrenceOverrides:{}});
+      const ds=regressionDataset({accounts,transactions:[
+        monthly("pay-7","2027-01-07",1000,"paycheck"),monthly("pay-22","2027-01-22",1000,"paycheck"),
+        monthly("joint-7","2027-01-07",350,"transfer","joint"),monthly("joint-22","2027-01-22",350,"transfer","joint"),
+        {id:"feb-bill",date:"2027-02-09",title:"February bill",amount:400,type:"expense",accountId:"mak",status:"planned",recurrence:{type:"none"}}
+      ]});
+      setSynthetic(ds,false);
+      const draft={owner:"Mak",month:"2027-01",target:"800",rounding:0,seriesIds:["joint-7","joint-22"],excludedSourceIds:[],...SMART_SPLIT_DEFAULTS};
+      smartSplitCommit(draft,smartSplitPreview(draft),false);
+      const rule=smartSplitSaved("Mak");rule.autoApply=true;rule.autoFromMonth="2027-01";
+      invalidateExpandedTransactionsCache();
+      let rows=expandedTransactions("2027-03-31");
+      const jointRows=(month)=>rows.filter(tx=>tx.type==="transfer"&&tx.date.startsWith(month));
+      regressionAssert(jointRows("2027-01").map(tx=>tx.amount).join(",")==="400,400","January auto split wasn't evenly allocated");
+      regressionAssert(jointRows("2027-02").map(tx=>tx.amount).join(",")==="200,600","February did not calculate its own cross-month bill");
+      regressionAssert(ds.transactions.find(tx=>tx.id==="joint-7").amount===350,"Automatic mode rewrote base recurring transfer");
+      ds.transactions.find(tx=>tx.id==="feb-bill").amount=200;
+      invalidateExpandedTransactionsCache();rows=expandedTransactions("2027-03-31");
+      regressionAssert(jointRows("2027-02").map(tx=>tx.amount).join(",")==="300,500","Future forecast did not react to bill changes");
+      const febDraft={...draft,month:"2027-02"};
+      const febPreview=smartSplitPreview(febDraft);
+      smartSplitCommit(febDraft,febPreview,true);
+      const frozen=smartSplitSaved("Mak").approvedMonths["2027-02"];
+      ds.transactions.find(tx=>tx.id==="feb-bill").amount=500;
+      invalidateExpandedTransactionsCache();rows=expandedTransactions("2027-03-31");
+      regressionAssert(jointRows("2027-02").map(tx=>Math.round(tx.amount*100)).join(",")===Object.values(frozen.allocations).join(","),"Manual approved month was overridden by future auto mode");
+      regressionAssert(normalizeData(JSON.parse(JSON.stringify(ds))).settings.smartContributionSplits.Mak.autoApply===true,"Automatic rule did not survive JSON backup normalization");
+      return "Month-specific dynamic amounts, input changes, manual freeze and JSON saved";
+    }));
+
     results.push(regressionResult("Smart contribution split uses actual pay periods and never copies an approved month",()=>{
       const mak={id:"mak",name:"Mak Checking",owner:"Mak",type:"cash",startingBalance:0,paycheckAccount:true};
       const joint={id:"joint",name:"Joint Checking",owner:"Joint",type:"cash",startingBalance:0};
