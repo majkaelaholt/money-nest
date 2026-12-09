@@ -1,3 +1,9 @@
+## v2-355 — Consistent calendar sizing and simpler header
+
+- Calendar now starts at the same position in every account view, including Combined Cash: removed the extra Combined Cash explanatory callout and its per-view spacing. The account selector and mobile Combined Cash card still identify the view; combined calculations and HSA exclusion are unchanged.
+- On desktop/tablet widths over 700px, all account views use the same six-week calendar footprint with fixed-height rows, instead of having the whole calendar expand or shrink based on transaction density. The mobile stacked-day layout stays content-responsive. The existing +more/day-detail behavior is retained.
+- UI-only; no changes to financial records, forecasts, balances, planning, Supabase, JSON data, or schema 230. Deploy `app.js`, `index.html`, `styles.css`; documentation optional.
+
 ## v2-354 — Stable navigation and readable Combined Cash note
 
 - Desktop sidebar navigation no longer enlarges text or changes navigation row heights on hover, so the Quick Actions card stays still. Active and hover states remain clear through weight, contrast and a subtle underline, without a filled selection pill.
@@ -875,7 +881,7 @@ Maintenance follow-up: Recent Changes is now capped by bytes instead of only ite
 
 Money Nest is a personal budgeting, debt, and cashflow planning app built for paycheck-to-paycheck money management.
 
-Current version: `money-nest-v2-354`
+Current version: `money-nest-v2-355`
 
 ## Important Notes
 

@@ -7801,26 +7801,21 @@ body:not(.money-nest-view-calendar) .topbar .global-search-btn{
   .sidebar .nav{grid-auto-rows:44px}
   .sidebar .nav-btn{min-height:44px}
 }
-/* The former muted text sat directly on top of photo wallpapers. Keep it a
-   light, compact informational surface independent of Calendar opacity. */
-#calendarCombinedHint:not([hidden]){
-  box-sizing:border-box;
-  width:fit-content;
-  max-width:100%;
-  margin:10px 0 12px;
-  padding:10px 14px;
-  border:1px solid color-mix(in srgb,var(--line) 80%,var(--ink) 20%);
-  border-radius:13px;
-  background:color-mix(in srgb,var(--panel) 96%,transparent);
-  color:var(--ink);
-  font-size:12.5px;
-  font-weight:600;
-  line-height:1.5;
-  box-shadow:0 5px 16px rgba(25,20,20,.10);
-  backdrop-filter:blur(9px);
-  -webkit-backdrop-filter:blur(9px);
+/* v2-355 — Consistent six-week calendar footprint across account views.
+   Previously row sizes expanded with the day's content, so Mak Checking was
+   visibly shorter than busier Joint/Combined Cash months.  The calendar always
+   renders six weeks; fix the desktop grid height/rows independent of activity.
+   Keep the existing stacked-day mobile layout naturally sized for readability. */
+@media (min-width:701px){
+  #calendarGrid.calendar{
+    box-sizing:border-box;
+    height:714px;
+    flex:0 0 auto;
+    grid-template-rows:28px repeat(6,minmax(0,1fr));
+  }
 }
-#calendarCombinedHint b{color:var(--ink);font-weight:900}
-@media(max-width:700px){
-  #calendarCombinedHint:not([hidden]){margin:8px 0 10px;padding:9px 11px;font-size:12px;line-height:1.45}
+/* At tablet and narrower desktop widths, transaction chips need extra vertical
+   breathing room to avoid the current-day cleared balance overlapping +more. */
+@media (min-width:701px) and (max-width:1350px){
+  #calendarGrid.calendar{height:810px}
 }

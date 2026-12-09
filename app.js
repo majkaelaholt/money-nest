@@ -1,5 +1,5 @@
 const STORAGE_KEY = "moneyNest.v2.113";
-const APP_VERSION = "2-354";
+const APP_VERSION = "2-355";
 const CURRENT_SCHEMA_VERSION = 230;
 const UI_PREFS_KEY = `${STORAGE_KEY}.uiPrefs`;
 
@@ -5678,8 +5678,6 @@ function renderCalendarFilter(){
     }
     select.value = calendarFilter;
   }
-  const combinedHint=document.getElementById("calendarCombinedHint");
-  if(combinedHint) combinedHint.hidden=calendarFilter!=="combined";
 
   const normalizeCalendarHighlightCategories = ()=>{
     const validIds = data.categories.map(c=>c.id);
