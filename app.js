@@ -1,5 +1,5 @@
 const STORAGE_KEY = "moneyNest.v2.113";
-const APP_VERSION = "2-355";
+const APP_VERSION = "2-356";
 const CURRENT_SCHEMA_VERSION = 230;
 const UI_PREFS_KEY = `${STORAGE_KEY}.uiPrefs`;
 
@@ -8260,6 +8260,7 @@ function renderDebts(){
                 <div class="debt-card-status">
                   <div class="label">Status</div>
                   <div class="debt-status-pill ${statusClass}">${debtPaymentStatusLabel(displayStatus)}</div>
+                  <button type="button" class="ghost tiny debt-quick-archive" aria-label="Archive ${escapeAttr(d.name || "debt")}" onclick="event.stopPropagation(); archiveDebt(${escapeAttr(jsString(d.id))})">Archive</button>
                 </div>
                 <span class="debt-row-chevron" aria-hidden="true">›</span>
               </div>`;
@@ -8275,12 +8276,26 @@ function renderDebts(){
 
 window.openDebtDetail = (id)=>{ selectedDebtId=id; setView("debtDetail"); };
 
-function bnplPaymentTransactions(debtId, untilISO="2999-12-31"){
-  return visibleTransactionsForDebt(debtId, untilISO)
-    .filter(tx => tx.linkedDebtId === debtId && tx.type === "transfer")
+function bnplPaymentTransactions(debtId, untilISO=toISO(addMonths(new Date(),24))){
+  // Klarna/BNPL installments are normally finite, saved one-off transfers.
+  // Read just those linked rows instead of expanding *every* unrelated recurring
+  // transaction in Money Nest. The old default (year 2999) could freeze Edit Debt.
+  const linked=(data.transactions || []).filter(tx=>tx.linkedDebtId===debtId && tx.type==="transfer");
+  if(!linked.length) return [];
+  if(linked.every(tx=>!isRecurringTransaction(tx))){
+    return linked.map(tx=>materializeRecurrenceOccurrence(tx,tx.date,{
+      respectEndDate:false,routeSource:planningRecurringRouteSource(tx)
+    })).filter(tx=>tx && (!tx.billArchived || tx.status==="cleared"))
+      .sort((a,b)=>a.date.localeCompare(b.date));
+  }
+  // Rare legacy BNPL series may repeat. Cap an unbounded request to two years;
+  // explicit ordinary forecast horizons (including long payoff checks) still work.
+  const through=untilISO>="2100-01-01" ? toISO(addMonths(new Date(),24)) : untilISO;
+  return visibleTransactionsForDebt(debtId, through)
+    .filter(tx=>tx.linkedDebtId===debtId && tx.type==="transfer")
     .sort((a,b)=>a.date.localeCompare(b.date));
 }
-function bnplRemainingBalance(debtId, untilISO="2999-12-31"){
+function bnplRemainingBalance(debtId, untilISO=toISO(addMonths(new Date(),24))){
   const payments = bnplPaymentTransactions(debtId, untilISO);
   // If a BNPL account has no linked installment schedule yet, fall back to the
   // saved Remaining Balance instead of reporting $0. Once a schedule exists,
@@ -8293,7 +8308,7 @@ function bnplRemainingBalance(debtId, untilISO="2999-12-31"){
     .filter(tx => tx.status !== "cleared")
     .reduce((sum,tx)=>sum + Number(tx.amount || 0),0);
 }
-function bnplOriginalPurchaseAmount(debtId, untilISO="2999-12-31"){
+function bnplOriginalPurchaseAmount(debtId, untilISO=toISO(addMonths(new Date(),24))){
   const d = debtById(debtId);
   const paymentTotal = bnplPaymentTransactions(debtId, untilISO)
     .reduce((sum,tx)=>sum + Number(tx.amount || 0),0);
@@ -8303,7 +8318,7 @@ function bnplOriginalPurchaseAmount(debtId, untilISO="2999-12-31"){
   // when an older/orphan BNPL account has its schedule rebuilt later.
   return debtStartingBalance(d) || Number(d?.statementBalance || 0) || paymentTotal || Number(d?.limit || 0) || Number(d?.balance || 0);
 }
-function bnplPaidSoFar(debtId, untilISO="2999-12-31"){
+function bnplPaidSoFar(debtId, untilISO=toISO(addMonths(new Date(),24))){
   const clearedPayments = bnplPaymentTransactions(debtId, untilISO)
     .filter(tx => tx.status === "cleared")
     .reduce((sum,tx)=>sum + Number(tx.amount || 0),0);
@@ -8324,7 +8339,7 @@ function bnplProgressText(debtId){
   const paid = payments.filter(tx=>tx.status === "cleared").length;
   return `${paid} of ${payments.length} paid`;
 }
-function medicalPaymentTransactions(debtId, untilISO="2999-12-31"){
+function medicalPaymentTransactions(debtId, untilISO=toISO(addMonths(new Date(),24))){
   return visibleTransactionsForDebt(debtId, untilISO)
     .filter(tx => tx.linkedDebtId === debtId && tx.type === "transfer")
     .sort((a,b)=>a.date.localeCompare(b.date));
@@ -8491,6 +8506,7 @@ function renderDebtDetail(){
           <summary class="ghost">More</summary>
           <div class="detail-more-menu">
             <button class="ghost" onclick="simpleDebt('${d.id}'); this.closest('details').removeAttribute('open')">Edit debt</button>
+            ${!isDebtArchived(d) ? `<button class="ghost" onclick="archiveDebt(${escapeAttr(jsString(d.id))}); this.closest('details').removeAttribute('open')">Archive debt</button>` : ""}
             ${isDebtArchived(d) ? `<button class="danger ghost" onclick="permanentlyDeleteDebt('${d.id}'); this.closest('details').removeAttribute('open')">Permanently delete…</button>` : `<button class="ghost" onclick="quickDebtDue('${d.id}'); this.closest('details').removeAttribute('open')">Update due/min</button>${isLoanDebt(d) ? `<button class="ghost" onclick="openLoanBalanceAdjustment('${d.id}'); this.closest('details').removeAttribute('open')">Adjust balance</button>` : ""}${Number(debtMonthlyPaymentAmount(d) || 0) && d.dueDate ? `<button class="ghost" onclick="createDebtMinPayment('${d.id}'); this.closest('details').removeAttribute('open')">Plan payment</button>` : ""}`}
           </div>
         </details>
@@ -12043,7 +12059,7 @@ window.simpleDebt = (id=null)=>{
     ${d ? `<div class="subpanel"><h4>Debt record</h4><p class="hint">${isDebtArchived(d) ? "This debt is archived. Restoring returns it to active totals and reminders." : "Archive is the safe way to remove an old/paid debt from active views while keeping its transaction history connected."}</p><button type="button" class="danger ghost small" onclick="permanentlyDeleteDebt(${jsString(d.id)})">Permanently delete debt…</button></div>` : ""}`;
 
   const existingBnplPayments = d && isBNPLDebt(d)
-    ? bnplPaymentTransactions(d.id, "2999-12-31")
+    ? bnplPaymentTransactions(d.id)
     : [];
   const canCreateBnplSchedule = !d || (isBNPLDebt(d) && existingBnplPayments.length === 0);
   let bnplScheduleTotalTouched = false;
@@ -15661,6 +15677,28 @@ function runMoneyNestRegressionTests(options={}){
       setDebtArchivedState("old-card",false);
       regressionAssert(activeDebts().some(d=>d.id==="old-card"),"Restored debt did not return to active list");
       return "Archive keeps record + transaction links; restore returns it to active views";
+    }));
+
+    results.push(regressionResult("Finished Klarna plan opens without unbounded recurring expansion",()=>{
+      const ds=regressionDataset({
+        debts:[{id:"klarna-done",name:"Finished Klarna",company:"Klarna",owner:"Mak",type:"Buy Now, Pay Later",startingBalance:120,balance:120}],
+        transactions:[
+          ...["2026-11-01","2026-11-15","2026-12-01","2026-12-08"].map((date,i)=>({id:`k${i}`,date,title:`Klarna payment ${i+1}`,amount:30,type:"transfer",status:"cleared",accountId:"mak",linkedDebtId:"klarna-done",recurrence:{type:"none",interval:1}})),
+          {id:"unrelated-monthly",date:"2026-01-01",title:"Unrelated future bill",amount:20,type:"expense",status:"planned",accountId:"mak",recurrence:{type:"monthly",interval:1}}
+        ]
+      });
+      setSynthetic(ds,false);
+      const before=expandedTransactionsCacheStats.misses;
+      const payments=bnplPaymentTransactions("klarna-done", "2999-12-31");
+      regressionAssert(payments.length===4,"Finished installments missing");
+      regressionAssert(payments.every(tx=>tx.status==="cleared"),"Cleared installment status lost");
+      regressionAssert(expandedTransactionsCacheStats.misses===before,"Finished BNPL expanded unrelated recurring bills");
+      regressionApprox(bnplRemainingBalance("klarna-done"),0,.001,"Paid-off BNPL balance");
+      regressionAssert(setDebtArchivedState("klarna-done",true) && archivedDebts().length===1,"Quick archive failed");
+      regressionAssert(ds.transactions.length===5,"Archive deleted historical payments");
+      regressionAssert(archivedDebtSectionHTML().includes("Restore"),"Restore action missing");
+      regressionAssert(setDebtArchivedState("klarna-done",false) && activeDebts().length===1,"Restore failed");
+      return "Four paid installments load without global expansion; archive/restore preserve every payment";
     }));
 
     results.push(regressionResult("Archived BNPL stays visibly restorable",()=>{

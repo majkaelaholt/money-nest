@@ -1,3 +1,10 @@
+## v2-356 — Klarna debt editor freeze fix and direct Archive
+
+- Finished BNPL/Klarna debts now read their finite, linked installment transfers directly. Previously, Edit Debt expanded all recurring transactions through the year 2999, which could freeze the browser. Legacy recurring installment series are limited to a bounded forecast when an unbounded history is requested. No saved installment records are changed.
+- Each active debt card now includes a **direct Archive** action (with confirmation) that does not open Edit Debt; Debt detail > More also includes **Archive debt**. Archived debts disappear from active debt totals and reminders while retaining linked payment history and an immediately accessible Restore action. Archiving does not cancel underlying scheduled transactions, which should be reviewed separately if any remain.
+- Regression adds an explicit paid-off Klarna stress case, checking no unrelated recurring expansion occurs. No storage schema, cloud, payment, budget, or account-balance changes.
+- GitHub deploy: `app.js` and `index.html`; documentation updates `README.md` and `CODEX.md` optional. `styles.css`, wallpaper, icons and other assets unchanged.
+
 ## v2-355 — Consistent calendar sizing and simpler header
 
 - Calendar now starts at the same position in every account view, including Combined Cash: removed the extra Combined Cash explanatory callout and its per-view spacing. The account selector and mobile Combined Cash card still identify the view; combined calculations and HSA exclusion are unchanged.
@@ -881,7 +888,7 @@ Maintenance follow-up: Recent Changes is now capped by bytes instead of only ite
 
 Money Nest is a personal budgeting, debt, and cashflow planning app built for paycheck-to-paycheck money management.
 
-Current version: `money-nest-v2-355`
+Current version: `money-nest-v2-356`
 
 ## Important Notes
 
